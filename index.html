@@ -1485,56 +1485,47 @@ async function saveProgram(id){
  }
 }
 async function deleteAllPrograms(){
- if(!me || String(me.role||"").trim().toLowerCase()!=="coordinator"){alert("حذف جميع البرامج متاح لمنسق الخطة فقط.");return}
- const first=confirm("تنبيه: سيتم حذف جميع البرامج من جميع الفصول الدراسية، مع جميع سجلات الشواهد وملفاتها نهائيًا. لن تُحذف الفصول أو الحسابات أو مقدمة الخطة أو أرقام التواصل. هل تريد المتابعة؟");
+ if(!me || String(me.role||'').trim().toLowerCase()!=='coordinator'){alert('حذف جميع البرامج متاح لمنسق الخطة فقط.');return}
+ const semesterEl=document.getElementById('semesterSelect');
+ const sid=Number(semesterEl?.value||0);
+ const selectedSemester=semesters.find(x=>Number(x.id)===sid);
+ if(!sid || !selectedSemester){alert('يرجى تحديد فصل دراسي صحيح أولاً.');return}
+ const semesterLabel=(selectedSemester.name||'الفصل المحدد')+' — '+(selectedSemester.academic_year||'');
+ const first=confirm('تنبيه: سيتم حذف جميع البرامج الخاصة بالفصل الدراسي المحدد فقط:\n'+semesterLabel+'\nوسيتم حذف سجلات الشواهد وملفاتها المرتبطة بهذه البرامج نهائيًا. لن تتأثر البرامج في الفصول الأخرى أو الحسابات أو بيانات المدرسة. هل تريد المتابعة؟');
  if(!first)return;
- const phrase=prompt("للتأكيد النهائي، اكتب العبارة التالية كما هي: حذف جميع البرامج");
- if(phrase!=="حذف جميع البرامج"){if(phrase!==null)alert("لم تتطابق عبارة التأكيد؛ لم يتم حذف أي بيانات.");return}
- const button=document.getElementById("deleteAllProgramsBtn");
- if(button){button.disabled=true;button.textContent="جارٍ حذف البرامج والشواهد..."}
+ const phrase=prompt('للتأكيد النهائي، اكتب العبارة التالية كما هي: حذف برامج الفصل');
+ if(phrase!=='حذف برامج الفصل'){if(phrase!==null)alert('لم تتطابق عبارة التأكيد؛ لم يتم حذف أي بيانات.');return}
+ const button=document.getElementById('deleteAllProgramsBtn');
+ if(button){button.disabled=true;button.textContent='جارٍ حذف برامج الفصل وشواهده...'}
  try{
   const programIds=[];
   for(let offset=0;;offset+=1000){
-   const page=await sb.from("programs").select("id").order("id",{ascending:true}).range(offset,offset+999);
-   if(page.error)throw new Error("تعذر قراءة قائمة البرامج: "+page.error.message);
-   const rows=page.data||[];
-   programIds.push(...rows.map(x=>x.id));
-   if(rows.length<1000)break;
+   const page=await sb.from('programs').select('id').eq('semester_id',sid).order('id',{ascending:true}).range(offset,offset+999);
+   if(page.error)throw new Error('تعذر قراءة برامج الفصل المحدد: '+page.error.message);
+   const rows=page.data||[]; programIds.push(...rows.map(x=>x.id)); if(rows.length<1000)break;
   }
-  if(!programIds.length){showAppMessage("لا توجد برامج لحذفها.","success");return}
+  if(!programIds.length){showAppMessage('لا توجد برامج في الفصل الدراسي المحدد لحذفها.','success');return}
   const paths=[];
   for(let i=0;i<programIds.length;i+=100){
    const ids=programIds.slice(i,i+100);
    for(let offset=0;;offset+=1000){
-    const page=await sb.from("evidence").select("file_path").in("program_id",ids).range(offset,offset+999);
-    if(page.error)throw new Error("تعذر قراءة ملفات الشواهد: "+page.error.message);
-    const rows=page.data||[];
-    paths.push(...rows.map(x=>x.file_path).filter(Boolean));
-    if(rows.length<1000)break;
+    const page=await sb.from('evidence').select('file_path').in('program_id',ids).range(offset,offset+999);
+    if(page.error)throw new Error('تعذر قراءة ملفات الشواهد: '+page.error.message);
+    const rows=page.data||[]; paths.push(...rows.map(x=>x.file_path).filter(Boolean)); if(rows.length<1000)break;
    }
   }
-  for(let i=0;i<paths.length;i+=100){
-   const removed=await sb.storage.from("evidence").remove(paths.slice(i,i+100));
-   if(removed.error)throw new Error("تعذر حذف ملفات الشواهد: "+removed.error.message);
-  }
+  for(let i=0;i<paths.length;i+=100){const removed=await sb.storage.from('evidence').remove(paths.slice(i,i+100));if(removed.error)throw new Error('تعذر حذف ملفات الشواهد: '+removed.error.message)}
   for(let i=0;i<programIds.length;i+=100){
    const ids=programIds.slice(i,i+100);
-   const related=await sb.from("program_whatsapp_contacts").delete().in("program_id",ids);
-   if(related.error)throw new Error("تعذر حذف بيانات التواصل المرتبطة بالبرامج: "+related.error.message);
-   const evidenceDelete=await sb.from("evidence").delete().in("program_id",ids);
-   if(evidenceDelete.error)throw new Error("تعذر حذف سجلات الشواهد: "+evidenceDelete.error.message);
-   const deleted=await sb.from("programs").delete().in("id",ids);
-   if(deleted.error)throw new Error("تعذر حذف البرامج: "+deleted.error.message);
+   const related=await sb.from('program_whatsapp_contacts').delete().in('program_id',ids); if(related.error)throw new Error('تعذر حذف بيانات التواصل المرتبطة بالبرامج: '+related.error.message);
+   const evidenceDelete=await sb.from('evidence').delete().in('program_id',ids); if(evidenceDelete.error)throw new Error('تعذر حذف سجلات الشواهد: '+evidenceDelete.error.message);
+   const deleted=await sb.from('programs').delete().in('id',ids).eq('semester_id',sid); if(deleted.error)throw new Error('تعذر حذف البرامج: '+deleted.error.message);
   }
-  await refresh(Number(document.getElementById("semesterSelect")?.value||0));
-  showAppMessage("تم حذف جميع البرامج من جميع الفصول الدراسية، مع ملفات الشواهد المرتبطة بها. بقيت الفصول والحسابات ومقدمة الخطة وأرقام التواصل دون تغيير.","success");
+  await refresh(sid); showAppMessage('تم حذف جميع برامج الفصل الدراسي المحدد ('+semesterLabel+') وشواهدها. لم تتأثر برامج الفصول الأخرى.','success');
  }catch(e){
-  console.error("deleteAllPrograms",e);
-  alert("تعذر إكمال حذف جميع البرامج: "+(e?.message||e)+"\\nيرجى مراجعة البيانات قبل إعادة المحاولة.");
-  try{await refresh(Number(document.getElementById("semesterSelect")?.value||0))}catch(refreshError){console.error("refresh after bulk deletion failed",refreshError)}
- }finally{
-  if(button){button.disabled=false;button.textContent="🗑️ حذف جميع البرامج"}
- }
+  console.error('deleteAllPrograms',e); alert('تعذر إكمال حذف برامج الفصل المحدد: '+(e?.message||e)+'\nيرجى مراجعة البيانات قبل إعادة المحاولة.');
+  try{await refresh(sid)}catch(refreshError){console.error('refresh after bulk deletion failed',refreshError)}
+ }finally{if(button){button.disabled=false;button.textContent='🗑️ حذف جميع البرامج'}}
 }
 async function deleteProgram(id){
  if(!me || me.role!=="coordinator"){alert("حذف البرامج متاح لمنسق الخطة فقط.");return}
