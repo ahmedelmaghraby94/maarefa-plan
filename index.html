@@ -324,7 +324,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}@media(max-width:700px){aside{pa
 </section>
 
 <section id="programs" class="page" hidden>
- <div class="hero"><div><h2>البرامج</h2><p>عرض البرامج وحالات التنفيذ والتواصل مع منفذي البرامج عبر واتساب.</p><div id="ctx-programs" class="semester-context"></div></div><div id="programActions" style="display:flex;gap:8px;flex-wrap:wrap"><button id="newProgramBtn" class="coordinator-action" onclick="openProgram()">+ برنامج جديد</button><button class="outline" onclick="printAllEvidence()">🖨️ طباعة الشواهد مجمعة</button></div></div>
+ <div class="hero"><div><h2>البرامج</h2><p>عرض البرامج وحالات التنفيذ والتواصل مع منفذي البرامج عبر واتساب.</p><div id="ctx-programs" class="semester-context"></div></div><div id="programActions" style="display:flex;gap:8px;flex-wrap:wrap"><button id="newProgramBtn" class="coordinator-action" onclick="openProgram()">+ برنامج جديد</button><button id="deleteAllProgramsBtn" class="danger coordinator-action" onclick="deleteAllPrograms()">🗑️ حذف جميع البرامج</button><button class="outline" onclick="printAllEvidence()">🖨️ طباعة الشواهد مجمعة</button></div></div>
  <div class="filters"><input id="q" oninput="renderPrograms()" placeholder="بحث بالبرنامج أو المنفذ أو موعد التنفيذ..."><select id="sf" onchange="renderPrograms()"><option value="">كل الحالات</option><option>تم التنفيذ</option><option>قيد التنفيذ</option><option>متأخر</option><option>مؤجل</option><option>لم ينفذ</option></select></div>
  <div class="card table"><table><thead><tr><th>البرنامج</th><th>موعد التنفيذ</th><th>التاريخ الدقيق</th><th>المنفذ</th><th>الحالة</th><th>الإنجاز</th><th>الشواهد</th><th>واتساب المنفذ</th><th></th></tr></thead><tbody id="programRows"></tbody></table></div>
 </section>
@@ -642,10 +642,9 @@ async function loadPrograms(sid){
      }
    }
  }
- if(!programs.length) throw new Error("لم يتم العثور على برامج لهذا الفصل. تحقق من ربط البرامج بالفصل المحدد.");
  programs.sort((a,b)=>(a.plan_order??999999)-(b.plan_order??999999)||(a.week_no??999)-(b.week_no??999));
  const ids=programs.map(x=>x.id);
- const er=await sb.from("evidence").select("program_id").in("program_id",ids);
+ const er=ids.length?await sb.from("evidence").select("program_id").in("program_id",ids):{data:[],error:null};
  const counts={};
  if(!er.error)(er.data||[]).forEach(e=>counts[e.program_id]=(counts[e.program_id]||0)+1);
  programs=programs.map(x=>({...x,evidence:[{count:counts[x.id]||0}]}));
@@ -1483,6 +1482,58 @@ async function saveProgram(id){
    alert("تعذر حفظ البرنامج: "+(e?.message||e));
  }finally{
    if(saveBtn){saveBtn.disabled=false;saveBtn.textContent="حفظ"}
+ }
+}
+async function deleteAllPrograms(){
+ if(!me || String(me.role||"").trim().toLowerCase()!=="coordinator"){alert("حذف جميع البرامج متاح لمنسق الخطة فقط.");return}
+ const first=confirm("تنبيه: سيتم حذف جميع البرامج من جميع الفصول الدراسية، مع جميع سجلات الشواهد وملفاتها نهائيًا. لن تُحذف الفصول أو الحسابات أو مقدمة الخطة أو أرقام التواصل. هل تريد المتابعة؟");
+ if(!first)return;
+ const phrase=prompt("للتأكيد النهائي، اكتب العبارة التالية كما هي: حذف جميع البرامج");
+ if(phrase!=="حذف جميع البرامج"){if(phrase!==null)alert("لم تتطابق عبارة التأكيد؛ لم يتم حذف أي بيانات.");return}
+ const button=document.getElementById("deleteAllProgramsBtn");
+ if(button){button.disabled=true;button.textContent="جارٍ حذف البرامج والشواهد..."}
+ try{
+  const programIds=[];
+  for(let offset=0;;offset+=1000){
+   const page=await sb.from("programs").select("id").order("id",{ascending:true}).range(offset,offset+999);
+   if(page.error)throw new Error("تعذر قراءة قائمة البرامج: "+page.error.message);
+   const rows=page.data||[];
+   programIds.push(...rows.map(x=>x.id));
+   if(rows.length<1000)break;
+  }
+  if(!programIds.length){showAppMessage("لا توجد برامج لحذفها.","success");return}
+  const paths=[];
+  for(let i=0;i<programIds.length;i+=100){
+   const ids=programIds.slice(i,i+100);
+   for(let offset=0;;offset+=1000){
+    const page=await sb.from("evidence").select("file_path").in("program_id",ids).range(offset,offset+999);
+    if(page.error)throw new Error("تعذر قراءة ملفات الشواهد: "+page.error.message);
+    const rows=page.data||[];
+    paths.push(...rows.map(x=>x.file_path).filter(Boolean));
+    if(rows.length<1000)break;
+   }
+  }
+  for(let i=0;i<paths.length;i+=100){
+   const removed=await sb.storage.from("evidence").remove(paths.slice(i,i+100));
+   if(removed.error)throw new Error("تعذر حذف ملفات الشواهد: "+removed.error.message);
+  }
+  for(let i=0;i<programIds.length;i+=100){
+   const ids=programIds.slice(i,i+100);
+   const related=await sb.from("program_whatsapp_contacts").delete().in("program_id",ids);
+   if(related.error)throw new Error("تعذر حذف بيانات التواصل المرتبطة بالبرامج: "+related.error.message);
+   const evidenceDelete=await sb.from("evidence").delete().in("program_id",ids);
+   if(evidenceDelete.error)throw new Error("تعذر حذف سجلات الشواهد: "+evidenceDelete.error.message);
+   const deleted=await sb.from("programs").delete().in("id",ids);
+   if(deleted.error)throw new Error("تعذر حذف البرامج: "+deleted.error.message);
+  }
+  await refresh(Number(document.getElementById("semesterSelect")?.value||0));
+  showAppMessage("تم حذف جميع البرامج من جميع الفصول الدراسية، مع ملفات الشواهد المرتبطة بها. بقيت الفصول والحسابات ومقدمة الخطة وأرقام التواصل دون تغيير.","success");
+ }catch(e){
+  console.error("deleteAllPrograms",e);
+  alert("تعذر إكمال حذف جميع البرامج: "+(e?.message||e)+"\\nيرجى مراجعة البيانات قبل إعادة المحاولة.");
+  try{await refresh(Number(document.getElementById("semesterSelect")?.value||0))}catch(refreshError){console.error("refresh after bulk deletion failed",refreshError)}
+ }finally{
+  if(button){button.disabled=false;button.textContent="🗑️ حذف جميع البرامج"}
  }
 }
 async function deleteProgram(id){
