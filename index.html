@@ -757,7 +757,7 @@ async function openPlanCoverEditor(){
  if(String(me?.role||"").trim().toLowerCase()!=="coordinator"){alert("تحرير صفحة الغلاف متاح لمنسق الخطة فقط.");return}
  let cover="";
  try{cover=await buildPlanCoverHtml(false)}catch(e){alert("تعذر تحميل الغلاف: "+(e.message||String(e)));return}
- const match=cover.match(/(<section class="plan-cover-page"[\s\\S]*?<\/section>)<style>([\s\\S]*?)<\/style>/);
+ const match=cover.match(/(<section class="plan-cover-page"[\s\S]*?<\/section>)<style>([\s\S]*?)<\/style>/);
  if(!match){alert("تعذر تهيئة محرر الغلاف.");return}
  const w=window.open("","_blank");
  if(!w){alert("يرجى السماح بالنوافذ المنبثقة لفتح محرر الغلاف.");return}
