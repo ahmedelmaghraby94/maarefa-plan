@@ -734,7 +734,7 @@ async function buildPlanCoverHtml(landscape=false){
  try{
   const {data}=await sb.from("plan_cover_settings").select("design").eq("id","main").maybeSingle();
   if(data?.design?.html&&data?.design?.css){
-   const savedHtml=String(data.design.html).replace(/height:\\s*297mm/g,"height:"+requestedHeight).replace(/min-height:\\s*297mm/g,"min-height:"+requestedHeight);
+   const savedHtml=String(data.design.html).replace(/height:\s*297mm/g,"height:"+requestedHeight).replace(/min-height:\s*297mm/g,"min-height:"+requestedHeight);
    return savedHtml+'<style>'+String(data.design.css)+'</style>';
   }
  }catch(e){console.warn("تعذر تحميل تصميم الغلاف المحفوظ، سيتم استخدام التصميم الافتراضي",e)}
