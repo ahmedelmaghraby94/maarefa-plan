@@ -769,11 +769,26 @@ async function openPlanCoverEditor(){
  <input type="color" title="لون النص" onchange="cmd('foreColor',this.value)">
  <button onclick="cmd('justifyRight')">يمين</button><button onclick="cmd('justifyCenter')">توسيط</button><button onclick="cmd('justifyLeft')">يسار</button>
  <button onclick="addText()">+ مربع نص</button><label class="upload">+ صورة<input type="file" accept="image/*" onchange="addImage(event)"></label>
- <button class="save" onclick="save()">حفظ التصميم</button><span id="saveMsg">حرّر النصوص مباشرة داخل الغلاف، ثم احفظ.</span></div>`;
+ <button class="save" onclick="save()">حفظ التصميم</button><span id="saveMsg">حرّر النصوص، ولتحريك عنصر اضغط Alt واسحبه. يمكن تغيير حجم العنصر من زاويته.</span></div>`;
  const editorScript=`function cmd(c,v=null){document.execCommand(c,false,v);document.querySelector('.plan-cover-page').focus()}function setSize(v){const sel=window.getSelection();if(!sel.rangeCount)return;const span=document.createElement('span');span.style.fontSize=v;try{sel.getRangeAt(0).surroundContents(span)}catch(e){document.execCommand('fontSize',false,'6');document.querySelectorAll('font[size="6"]').forEach(x=>{x.removeAttribute('size');x.style.fontSize=v})}}function addText(){const el=document.createElement('div');el.textContent='اكتب النص هنا';el.style.cssText='position:relative;z-index:5;display:block;min-width:50mm;padding:3mm;margin:3mm auto;border:1px dashed #94a3b8;background:#ffffffcc;font-size:18pt;color:#173b70';const page=document.querySelector('.plan-cover-page');page.appendChild(el);const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);page.focus()}function addImage(e){const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=document.createElement('img');img.src=reader.result;img.style.cssText='max-width:45mm;max-height:45mm;object-fit:contain;display:block;margin:3mm auto;position:relative;z-index:5';const sel=getSelection();if(sel.rangeCount)sel.getRangeAt(0).insertNode(img);else document.querySelector('.plan-cover-page').appendChild(img)};reader.readAsDataURL(file)}async function save(){const page=document.querySelector('.plan-cover-page'),css=document.querySelector('#coverStyle').textContent;document.querySelector('#saveMsg').textContent='جارٍ الحفظ...';try{page.removeAttribute('contenteditable');const html=page.outerHTML;page.contentEditable='true';await window.opener.savePlanCoverDesign(html,css);document.querySelector('#saveMsg').textContent='تم حفظ التصميم بنجاح.'}catch(e){document.querySelector('#saveMsg').textContent='تعذر الحفظ: '+(e.message||e)}}`;
  w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محرر صفحة الغلاف</title><style id="coverStyle">'+match[2]+'</style><style>body{margin:0;background:#e8edf4;font-family:Tahoma,Arial,sans-serif}.word-toolbar{position:sticky;top:0;z-index:1000;background:#fff;border-bottom:1px solid #cbd5e1;padding:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 8px #0001}.word-toolbar button,.word-toolbar select,.word-toolbar input,.upload{font:14px Tahoma;padding:7px;border:1px solid #cbd5e1;border-radius:6px;background:#fff}.word-toolbar button{cursor:pointer}.word-toolbar .save{background:#14532d;color:#fff}.word-toolbar #saveMsg{font-size:12px;color:#166534}.upload{cursor:pointer}.upload input{display:none}.editor-stage{padding:22px;display:flex;justify-content:center}.plan-cover-page{outline:2px dashed #94a3b8;outline-offset:5px}.plan-cover-page [contenteditable=true]{outline:1px dashed #60a5fa} @media(max-width:700px){.editor-stage{padding:8px;overflow:auto}.plan-cover-page{transform-origin:top center}}</style></head><body>'+toolbar+'<div class="editor-stage">'+match[1]+'</div><script>'+editorScript+'<\/script></body></html>');
  w.document.close();
- const page=w.document.querySelector(".plan-cover-page");if(page)page.contentEditable="true";
+ const page=w.document.querySelector(".plan-cover-page");if(page){
+  page.contentEditable="true";
+  page.querySelectorAll(":scope > *").forEach(el=>{
+   if(el.matches(".cover-background-image,.cover-frame,.cover-gold-bottom-lines"))return;
+   el.style.resize="both";el.style.overflow="auto";
+   el.addEventListener("pointerdown",e=>{
+    if(!e.altKey||e.target.closest("button,input,select,textarea"))return;
+    const rect=el.getBoundingClientRect(),base=page.getBoundingClientRect();
+    const sx=e.clientX,sy=e.clientY,left=rect.left-base.left,top=rect.top-base.top;
+    el.style.left=left+"px";el.style.top=top+"px";el.style.right="auto";el.style.bottom="auto";
+    const move=ev=>{el.style.left=(left+ev.clientX-sx)+"px";el.style.top=(top+ev.clientY-sy)+"px"};
+    const stop=()=>{w.removeEventListener("pointermove",move);w.removeEventListener("pointerup",stop)};
+    w.addEventListener("pointermove",move);w.addEventListener("pointerup",stop,{once:true});e.preventDefault();
+   });
+  });
+ }
 }
 async function buildPlanIntroPrintHtml(pageHeightMm=281){
  const {data,error}=await sb.from("plan_intro_sections").select("*").order("sort_order",{ascending:true});
