@@ -757,7 +757,7 @@ async function openPlanCoverEditor(){
  if(String(me?.role||"").trim().toLowerCase()!=="coordinator"){alert("تحرير صفحة الغلاف متاح لمنسق الخطة فقط.");return}
  let cover="";
  try{cover=await buildPlanCoverHtml(false)}catch(e){alert("تعذر تحميل الغلاف: "+(e.message||String(e)));return}
- const match=cover.match(/(<section class="plan-cover-page"[\\s\\S]*?<\\/section>)<style>([\\s\\S]*?)<\\/style>/);
+ const match=cover.match(/(<section class="plan-cover-page"[\s\\S]*?<\/section>)<style>([\s\\S]*?)<\/style>/);
  if(!match){alert("تعذر تهيئة محرر الغلاف.");return}
  const w=window.open("","_blank");
  if(!w){alert("يرجى السماح بالنوافذ المنبثقة لفتح محرر الغلاف.");return}
@@ -770,7 +770,7 @@ async function openPlanCoverEditor(){
  <button onclick="addText()">+ مربع نص</button><label class="upload">+ صورة<input type="file" accept="image/*" onchange="addImage(event)"></label>
  <button class="save" onclick="save()">حفظ التصميم</button><span id="saveMsg">حرّر النصوص مباشرة داخل الغلاف، ثم احفظ.</span></div>`;
  const editorScript=`function cmd(c,v=null){document.execCommand(c,false,v);document.querySelector('.plan-cover-page').focus()}function setSize(v){const sel=window.getSelection();if(!sel.rangeCount)return;const span=document.createElement('span');span.style.fontSize=v;try{sel.getRangeAt(0).surroundContents(span)}catch(e){document.execCommand('fontSize',false,'6');document.querySelectorAll('font[size="6"]').forEach(x=>{x.removeAttribute('size');x.style.fontSize=v})}}function addText(){const el=document.createElement('div');el.textContent='اكتب النص هنا';el.style.cssText='position:relative;z-index:5;display:block;min-width:50mm;padding:3mm;margin:3mm auto;border:1px dashed #94a3b8;background:#ffffffcc;font-size:18pt;color:#173b70';const page=document.querySelector('.plan-cover-page');page.appendChild(el);const r=document.createRange();r.selectNodeContents(el);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);page.focus()}function addImage(e){const file=e.target.files&&e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=document.createElement('img');img.src=reader.result;img.style.cssText='max-width:45mm;max-height:45mm;object-fit:contain;display:block;margin:3mm auto;position:relative;z-index:5';const sel=getSelection();if(sel.rangeCount)sel.getRangeAt(0).insertNode(img);else document.querySelector('.plan-cover-page').appendChild(img)};reader.readAsDataURL(file)}async function save(){const page=document.querySelector('.plan-cover-page'),css=document.querySelector('#coverStyle').textContent;document.querySelector('#saveMsg').textContent='جارٍ الحفظ...';try{await window.opener.savePlanCoverDesign(page.outerHTML,css);document.querySelector('#saveMsg').textContent='تم حفظ التصميم بنجاح.'}catch(e){document.querySelector('#saveMsg').textContent='تعذر الحفظ: '+(e.message||e)}}`;
- w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محرر صفحة الغلاف</title><style id="coverStyle">'+match[2]+'</style><style>body{margin:0;background:#e8edf4;font-family:Tahoma,Arial,sans-serif}.word-toolbar{position:sticky;top:0;z-index:1000;background:#fff;border-bottom:1px solid #cbd5e1;padding:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 8px #0001}.word-toolbar button,.word-toolbar select,.word-toolbar input,.upload{font:14px Tahoma;padding:7px;border:1px solid #cbd5e1;border-radius:6px;background:#fff}.word-toolbar button{cursor:pointer}.word-toolbar .save{background:#14532d;color:#fff}.word-toolbar #saveMsg{font-size:12px;color:#166534}.upload{cursor:pointer}.upload input{display:none}.editor-stage{padding:22px;display:flex;justify-content:center}.plan-cover-page{outline:2px dashed #94a3b8;outline-offset:5px}.plan-cover-page [contenteditable=true]{outline:1px dashed #60a5fa} @media(max-width:700px){.editor-stage{padding:8px;overflow:auto}.plan-cover-page{transform-origin:top center}}</style></head><body>'+toolbar+'<div class="editor-stage">'+match[1]+'</div><script>'+editorScript+'<\\/script></body></html>');
+ w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>محرر صفحة الغلاف</title><style id="coverStyle">'+match[2]+'</style><style>body{margin:0;background:#e8edf4;font-family:Tahoma,Arial,sans-serif}.word-toolbar{position:sticky;top:0;z-index:1000;background:#fff;border-bottom:1px solid #cbd5e1;padding:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;box-shadow:0 2px 8px #0001}.word-toolbar button,.word-toolbar select,.word-toolbar input,.upload{font:14px Tahoma;padding:7px;border:1px solid #cbd5e1;border-radius:6px;background:#fff}.word-toolbar button{cursor:pointer}.word-toolbar .save{background:#14532d;color:#fff}.word-toolbar #saveMsg{font-size:12px;color:#166534}.upload{cursor:pointer}.upload input{display:none}.editor-stage{padding:22px;display:flex;justify-content:center}.plan-cover-page{outline:2px dashed #94a3b8;outline-offset:5px}.plan-cover-page [contenteditable=true]{outline:1px dashed #60a5fa} @media(max-width:700px){.editor-stage{padding:8px;overflow:auto}.plan-cover-page{transform-origin:top center}}</style></head><body>'+toolbar+'<div class="editor-stage">'+match[1]+'</div><script>'+editorScript+'<\/script></body></html>');
  w.document.close();
  const page=w.document.querySelector(".plan-cover-page");if(page)page.contentEditable="true";
 }
@@ -1022,7 +1022,7 @@ function renderDashboard(){
  const n=programs.length,d=programs.filter(x=>x.status==="تم التنفيذ").length,doing=programs.filter(x=>x.status==="قيد التنفيذ").length,late=programs.filter(x=>x.status==="متأخر").length,deferred=programs.filter(x=>x.status==="مؤجل").length,nd=n-d-doing-late-deferred,noEv=programs.filter(x=>x.status==="تم التنفيذ"&&!(Number(x.evidence?.[0]?.count)||0)).length;
  document.getElementById("total").textContent=n;done.textContent=d;document.getElementById("doing").textContent=doing;notdone.textContent=nd;document.getElementById("late").textContent=late;document.getElementById("deferred").textContent=deferred;document.getElementById("noEvidence").textContent=noEv;avg.textContent=(n?Math.round(programs.reduce((s,x)=>s+progressValue(x),0)/n):0)+"%";
  const dateValue=p=>{const t=Date.parse(String(p.execution_date||""));return Number.isFinite(t)?t:0};
- const weekValue=p=>Number(p.week_no)||Number((String(timingLabel(p)).match(/(?:الأسبوع|اسبوع)\\s*(\\d+)/)||[])[1])||0;
+ const weekValue=p=>Number(p.week_no)||Number((String(timingLabel(p)).match(/(?:الأسبوع|اسبوع)\s*(\\d+)/)||[])[1])||0;
  const completedRecent=programs.filter(p=>p.status==="تم التنفيذ").sort((a,b)=>dateValue(b)-dateValue(a)||weekValue(b)-weekValue(a)||Number(b.plan_order||0)-Number(a.plan_order||0)).slice(0,8);
  const latePrograms=programs.filter(p=>p.status==="متأخر").sort((a,b)=>dateValue(a)-dateValue(b)||weekValue(a)-weekValue(b));
  const deferredPrograms=programs.filter(p=>p.status==="مؤجل").sort((a,b)=>String(a.deferred_until||"").localeCompare(String(b.deferred_until||""),"ar"));
@@ -1052,14 +1052,14 @@ function programDisplayGroup(p){
  const label=String(timingLabel(p)||"").trim().toLowerCase();
  const all=t+" "+label;
  // 1) ما قبل الدراسة
- if(/قبل\\s*الدراسة|ما\\s*قبل\\s*الدراسة|قبل\\s*بداية\\s*الدراسة|ماقبل\\s*الدراسة/.test(all)) return 0;
+ if(/قبل\s*الدراسة|ما\s*قبل\s*الدراسة|قبل\s*بداية\s*الدراسة|ماقبل\s*الدراسة/.test(all)) return 0;
  // 2) الأسابيع: يعتمد أولًا على رقم الأسبوع المحفوظ، ثم يستخرجه من الموعد
  const w=Number(p.week_no)||0;
  if(w>0)return 1;
- const m=all.match(/(?:الأسبوع|اسبوع|week)\\s*(\\d+)/);
+ const m=all.match(/(?:الأسبوع|اسبوع|week)\s*(\\d+)/);
  if(m)return 1;
  // 3) البرامج المستمرة
- if(/مستمر|مستمرة|استمرار|طوال\\s*الفصل|طوال\\s*العام/.test(all)) return 2;
+ if(/مستمر|مستمرة|استمرار|طوال\s*الفصل|طوال\s*العام/.test(all)) return 2;
  // 4) البرامج حسب الموعد، وأي برنامج غير مصنف بوضوح
  return 3;
 }
@@ -1067,7 +1067,7 @@ function programDisplayWeek(p){
  const w=Number(p.week_no)||0;
  if(w>0)return w;
  const all=String(p.execution_timing||"")+" "+String(timingLabel(p)||"");
- const m=all.match(/(?:الأسبوع|اسبوع|week)\\s*(\\d+)/i);
+ const m=all.match(/(?:الأسبوع|اسبوع|week)\s*(\\d+)/i);
  return m?Number(m[1]):999999;
 }
 function sortProgramsForDisplay(list){
@@ -1148,8 +1148,8 @@ function whatsappContacts(owner,program){
    if(phone)out.push({name:String(explicit.contact_name||name||"المنفذ"),phone});
    continue;
   }
-  if(/فريد\\s+حسين/.test(normalized)){out.push({name:"فريد حسين",phone:whatsappDirectory["فريد حسين"]});continue;}
-  if(/رزق\\s+رشاد/.test(normalized)){out.push({name:"رزق رشاد",phone:whatsappDirectory["رزق رشاد"]});continue;}
+  if(/فريد\s+حسين/.test(normalized)){out.push({name:"فريد حسين",phone:whatsappDirectory["فريد حسين"]});continue;}
+  if(/رزق\s+رشاد/.test(normalized)){out.push({name:"رزق رشاد",phone:whatsappDirectory["رزق رشاد"]});continue;}
   const key=Object.keys(whatsappDirectory).find(k=>normalized===normalizeOwnerName(k)||normalized.includes(normalizeOwnerName(k)));
   if(key)out.push({name:whatsappDisplayNames[key]||key,phone:whatsappDirectory[key]});
  }
