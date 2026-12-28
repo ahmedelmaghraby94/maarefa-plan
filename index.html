@@ -1351,7 +1351,7 @@ async function getProgramEvidenceRows(ids){
    const batch=await Promise.all(tasks.slice(i,i+8).map(async item=>{
      const path=item.e.file_path||item.e.file_url||"";
      if(!path)return {...item,url:"",urlError:"مسار الملف غير محفوظ في سجل الشاهد."};
-     if(/^https?:\\/\\//i.test(String(path)))return {...item,url:String(path),urlError:""};
+     if(/^https?:\/\//i.test(String(path)))return {...item,url:String(path),urlError:""};
      try{
        const sr=await sb.storage.from("evidence").createSignedUrl(path,3600);
        if(sr.error||!sr.data?.signedUrl)return {...item,url:"",urlError:sr.error?.message||"تعذر إنشاء رابط الملف."};
