@@ -873,7 +873,7 @@ function openSemesterPdfWindow(semester,rows,existingWindow,planIntroHtml=""){
  const groupRows=groups.map(g=>'<tr><td>'+escHtml(g.label)+'</td><td>'+g.count+'</td><td>'+Math.round(g.avg||0)+'%</td></tr>').join("");
  const evidenceItems=ordered.map((x,i)=>{
    const url=String(x.url||""),name=escHtml(x.e?.file_name||"الشاهد"),program=escHtml(x.p?.name||"برنامج"),low=String(x.e?.file_name||"").toLowerCase();
-   const isImg=/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(low),isPdf=/\.pdf$/i.test(low);
+   const isImg=/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(low);
    if(!url)return '<section class="evidence-page"><div class="evidence-head">الشاهد '+(i+1)+' — '+program+'</div><div class="missing">تعذر إنشاء رابط هذا الشاهد.</div></section>';
    if(isImg)return '<section class="evidence-page"><div class="evidence-head">الشاهد '+(i+1)+' — '+program+'<small>'+name+'</small></div><img src="'+url+'" alt="'+name+'"></section>';
    if(isPdf)return '<section class="pdf-source" data-url="'+url+'" data-name="'+name+'" data-program="'+program+'" data-index="'+(i+1)+'"></section>';
@@ -1389,8 +1389,8 @@ function openEvidencePrintWindow(rows,title){
    const url=String(x.url||"");
    const name=escHtml(x.e?.file_name||"الشاهد");
    const low=String(x.e?.file_name||"").toLowerCase();
-   const isImg=/\\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(low);
-   const isPdf=/\\.pdf$/i.test(low);
+   const isImg=/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(low);
+   const isPdf=/\.pdf$/i.test(low);
    if(!url)return '<section class="evidence-page"><div class="missing"><b>'+name+'</b><br>تعذر تحميل هذا الشاهد: '+escHtml(x.urlError||"رابط الملف غير متاح.")+'</div></section>';
    if(isImg)return '<section class="evidence-page image-page"><img src="'+url+'" alt="'+name+'"></section>';
    if(isPdf)return '<section class="pdf-source" data-url="'+url+'" data-name="'+name+'"></section>';
