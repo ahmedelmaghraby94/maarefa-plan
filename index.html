@@ -1459,7 +1459,22 @@ function openEvidencePrintWindow(rows,title){
        }
      }
      await Promise.all([...document.images].map(async img=>{
-       try{if(img.decode)await img.decode();else if(!img.complete)await new Promise(resolve=>{img.onload=resolve;img.onerror=resolve})}catch(e){}
+       let failed=false;
+       try{
+         if(img.decode)await img.decode();
+         else if(!img.complete)await new Promise(resolve=>{img.onload=resolve;img.onerror=()=>{failed=true;resolve()}});
+         if(!img.naturalWidth)failed=true;
+       }catch(e){failed=true}
+       if(failed){
+         const wrap=img.closest(".evidence-page")||img.parentNode;
+         const page=document.createElement("section");page.className="evidence-page";
+         const box=document.createElement("div");box.className="file-box";
+         const label=document.createElement("div");label.className="file-name";label.textContent=img.alt||"شاهد صورة";
+         const note=document.createElement("div");note.className="missing";note.textContent="تعذر تحميل الصورة للطباعة.";
+         const link=document.createElement("a");link.href=img.src;link.target="_blank";link.rel="noopener";link.textContent="فتح الصورة";
+         box.append(label,note,link);page.append(box);
+         if(wrap&&wrap.parentNode)wrap.parentNode.replaceChild(page,wrap);
+       }
      }));
      if(document.fonts?.ready)await document.fonts.ready.catch(()=>{});
    }catch(err){
