@@ -1379,22 +1379,16 @@ function openEvidencePrintWindow(rows,title){
  w.document.open();
  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escHtml(title||"طباعة الشواهد")}</title>
  <style>
- @page{size:A4 portrait;margin:0}*{box-sizing:border-box}
- html,body{margin:0;padding:0;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif}
- .evidence-page{width:210mm;min-height:297mm;margin:0;padding:3mm;display:flex;align-items:center;justify-content:center;page-break-after:always;break-after:page;overflow:hidden;background:#fff}
- .evidence-page:last-child{page-break-after:auto;break-after:auto}.image-page{padding:3mm}
- .image-page img{display:block;max-width:204mm;max-height:291mm;width:auto;height:auto;object-fit:contain;margin:auto}
- .file-box{width:100%;padding:30mm 10mm;text-align:center;border:1px dashed #bbb}.file-name{font-size:14pt;margin-bottom:12mm;overflow-wrap:anywhere}
+ @page{size:A4 portrait;margin:2mm}*{box-sizing:border-box}
+ html,body{width:auto;margin:0;padding:0;background:#fff;color:#111;font-family:Tahoma,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .evidence-page{box-sizing:border-box;width:206mm;height:293mm;min-height:293mm;max-height:293mm;margin:0;padding:2mm;display:flex;align-items:center;justify-content:center;page-break-after:always;break-after:page;overflow:hidden;background:#fff}
+ .evidence-page:last-child{page-break-after:auto;break-after:auto}.image-page{padding:2mm}
+ .image-page img{display:block;max-width:202mm;max-height:289mm;width:auto;height:auto;object-fit:contain;margin:auto}
+ .file-box{width:100%;padding:12mm 8mm;text-align:center;border:1px dashed #bbb}.file-name{font-size:14pt;margin-bottom:8mm;overflow-wrap:anywhere}
  .file-box a{font-size:12pt;color:#111;text-decoration:none}.missing{font-size:12pt;text-align:center}
- .pdf-source{display:none}canvas.pdf-page{display:block;width:204mm;height:auto;margin:0 auto;page-break-after:always;break-after:page;max-width:190mm}
- canvas.pdf-page:last-child{page-break-after:auto;break-after:auto}@media print{html,body{width:210mm;background:#fff}.file-box a{display:none}}*{font-family:"DIN NEXT LT ARABIC LIGHT",sans-serif!important}
- 
-/* تمكين التمرير داخل نافذة تحرير البرنامج عند زيادة طولها */
-#modal{overflow-y:auto!important;padding:20px!important;align-items:center!important;justify-items:center!important;-webkit-overflow-scrolling:touch}
-#modal .modal-card{max-height:calc(100vh - 40px)!important;overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch}
-#modal #modalBody{min-height:0}
-@media(max-width:700px){#modal{padding:12px!important;align-items:start!important}#modal .modal-card{max-height:calc(100vh - 24px)!important;width:calc(100vw - 24px)!important}}.plan-intro-swot{gap:6px!important;align-items:start!important}.plan-intro-swot .plan-intro-visual{min-height:0!important;height:auto!important;border-radius:8px!important;box-shadow:0 2px 6px #123b7020!important}.plan-intro-swot .plan-intro-visual h4{font-size:12px!important;padding:5px 3px!important;border-bottom-width:1px!important}.plan-intro-swot .plan-intro-visual .visual-copy{flex:none!important;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;gap:0!important;padding:4px!important;font-size:10px!important;line-height:1.25!important;white-space:normal!important}.plan-intro-swot .swot-item{padding:2px 3px!important;border-bottom:1px solid #ffffff55!important;min-width:0!important}.plan-intro-swot .swot-item:not(:has(textarea)){white-space:nowrap!important;overflow:hidden!important;text-overflow:clip!important}.plan-intro-swot .swot-cell{box-sizing:border-box!important;min-height:23px!important;height:23px!important;resize:none!important;padding:2px 4px!important;border-radius:4px!important;font:700 10px Tahoma,Arial,sans-serif!important;line-height:1.2!important;white-space:pre!important;overflow-x:auto!important;overflow-y:hidden!important}
-</style></head><body>${items}
+ .pdf-source{display:none}canvas.pdf-page{display:block;width:auto;height:auto;max-width:202mm;max-height:289mm;margin:0 auto;page-break-after:always;break-after:page;object-fit:contain}
+ canvas.pdf-page:last-child{page-break-after:auto;break-after:auto}@media print{html,body{width:auto;margin:0;padding:0;background:#fff}.evidence-page{break-inside:avoid;page-break-inside:avoid}.file-box a{display:none}}*{font-family:"DIN NEXT LT ARABIC LIGHT",sans-serif!important}
+ </style></head><body>${items}
  <div id="print-status" style="display:none">جارٍ تجهيز الطباعة...</div>
  <script type="module">
  (async()=>{
@@ -1409,7 +1403,7 @@ function openEvidencePrintWindow(rows,title){
            const pdf=await mod.getDocument({url:src.dataset.url}).promise;
            for(let n=1;n<=pdf.numPages;n++){
              const page=await pdf.getPage(n),base=page.getViewport({scale:1});
-             const maxW=204/25.4*96,maxH=291/25.4*96;
+             const maxW=202/25.4*96,maxH=289/25.4*96;
              const scale=Math.min(maxW/base.width,maxH/base.height);
              const viewport=page.getViewport({scale:Math.max(scale,0.1)});
              const canvas=document.createElement('canvas');canvas.className='pdf-page';
