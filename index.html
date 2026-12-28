@@ -1329,16 +1329,36 @@ function uploadEvidenceFromPrograms(id){
  modal.hidden=false;
 }
 async function getProgramEvidenceRows(ids){
- const r=await sb.from("evidence").select("*").in("program_id",ids).order("created_at",{ascending:true});
- if(r.error)throw new Error(r.error.message);
- const by={}; for(const e of (r.data||[])){(by[e.program_id]??=[]).push(e)}
+ const wanted=[...new Set((ids||[]).map(x=>String(x)))];
+ if(!wanted.length)return [];
+ const by={};
+ // جلب الشواهد على دفعات حتى لا تُحذف النتائج التي تتجاوز حد الصفوف الافتراضي في Supabase.
+ const batchSize=500;
+ for(let from=0;;from+=batchSize){
+   const r=await sb.from("evidence").select("*").in("program_id",wanted).order("created_at",{ascending:true}).range(from,from+batchSize-1);
+   if(r.error)throw new Error("تعذر جلب سجلات الشواهد: "+r.error.message);
+   const batch=r.data||[];
+   for(const e of batch)(by[String(e.program_id)]??=[]).push(e);
+   if(batch.length<batchSize)break;
+ }
+ const tasks=[];
+ for(const p of programs.filter(p=>wanted.includes(String(p.id)))){
+   for(const e of (by[String(p.id)]||[]))tasks.push({p,e});
+ }
  const out=[];
- for(const p of programs.filter(x=>ids.includes(x.id))){
-   for(const e of (by[p.id]||[])){
-     let url=""; const path=e.file_path||e.file_url;
-     if(path){const sr=await sb.storage.from("evidence").createSignedUrl(path,3600); if(!sr.error)url=sr.data.signedUrl||""}
-     out.push({p,e,url});
-   }
+ // إنشاء الروابط بالتوازي في مجموعات صغيرة مع الاحتفاظ بكل سجل حتى عند فشل رابط الملف.
+ for(let i=0;i<tasks.length;i+=8){
+   const batch=await Promise.all(tasks.slice(i,i+8).map(async item=>{
+     const path=item.e.file_path||item.e.file_url||"";
+     if(!path)return {...item,url:"",urlError:"مسار الملف غير محفوظ في سجل الشاهد."};
+     if(/^https?:\\/\\//i.test(String(path)))return {...item,url:String(path),urlError:""};
+     try{
+       const sr=await sb.storage.from("evidence").createSignedUrl(path,3600);
+       if(sr.error||!sr.data?.signedUrl)return {...item,url:"",urlError:sr.error?.message||"تعذر إنشاء رابط الملف."};
+       return {...item,url:sr.data.signedUrl,urlError:""};
+     }catch(err){return {...item,url:"",urlError:err?.message||"تعذر إنشاء رابط الملف."}}
+   }));
+   out.push(...batch);
  }
  return out;
 }
@@ -1369,12 +1389,12 @@ function openEvidencePrintWindow(rows,title){
    const url=String(x.url||"");
    const name=escHtml(x.e?.file_name||"الشاهد");
    const low=String(x.e?.file_name||"").toLowerCase();
-   const isImg=/\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(low);
-   const isPdf=/\.pdf$/i.test(low);
-   if(!url)return '<section class="evidence-page"><div class="missing">تعذر إنشاء رابط هذا الشاهد.</div></section>';
+   const isImg=/\\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(low);
+   const isPdf=/\\.pdf$/i.test(low);
+   if(!url)return '<section class="evidence-page"><div class="missing"><b>'+name+'</b><br>تعذر تحميل هذا الشاهد: '+escHtml(x.urlError||"رابط الملف غير متاح.")+'</div></section>';
    if(isImg)return '<section class="evidence-page image-page"><img src="'+url+'" alt="'+name+'"></section>';
    if(isPdf)return '<section class="pdf-source" data-url="'+url+'" data-name="'+name+'"></section>';
-   return '<section class="evidence-page"><div class="file-box"><div class="file-name">'+name+'</div><a href="'+url+'" target="_blank">فتح الشاهد</a></div></section>';
+   return '<section class="evidence-page"><div class="file-box"><div class="file-name">'+name+'</div><a href="'+url+'" target="_blank">فتح الشاهد</a><div class="missing">هذا النوع من الملفات لا يمكن تضمين محتواه داخل الطباعة؛ افتح الملف من الرابط واطبعه مباشرة.</div></div></section>';
  }).join("");
  w.document.open();
  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${escHtml(title||"طباعة الشواهد")}</title>
@@ -1392,43 +1412,64 @@ function openEvidencePrintWindow(rows,title){
  <div id="print-status" style="display:none">جارٍ تجهيز الطباعة...</div>
  <script type="module">
  (async()=>{
-   const finish=()=>setTimeout(()=>{try{window.focus();window.print()}catch(e){}},350);
+   let printed=false;
+   const finish=()=>{
+     if(printed)return;
+     printed=true;
+     setTimeout(()=>{try{window.focus();window.print()}catch(e){console.error("تعذر بدء الطباعة",e)}},500);
+   };
+   const showPdfFailure=(src,message)=>{
+     const page=document.createElement("section");page.className="evidence-page";
+     const box=document.createElement("div");box.className="file-box";
+     const label=document.createElement("div");label.className="file-name";label.textContent=src.dataset.name||"ملف PDF";
+     const note=document.createElement("div");note.className="missing";note.textContent="تعذر عرض محتوى ملف PDF داخل الطباعة: "+message;
+     const link=document.createElement("a");link.href=src.dataset.url;link.target="_blank";link.rel="noopener";link.textContent="فتح ملف PDF";
+     box.append(label,note,link);page.append(box);src.parentNode.insertBefore(page,src);
+   };
    try{
-     const sources=[...document.querySelectorAll('.pdf-source')];
+     const sources=[...document.querySelectorAll(".pdf-source")];
      if(sources.length){
-       const mod=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs');
-       mod.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
-       for(const src of sources){
-         try{
-           const pdf=await mod.getDocument({url:src.dataset.url}).promise;
-           for(let n=1;n<=pdf.numPages;n++){
-             const page=await pdf.getPage(n),base=page.getViewport({scale:1});
-             const maxW=202/25.4*96,maxH=289/25.4*96;
-             const scale=Math.min(maxW/base.width,maxH/base.height);
-             const viewport=page.getViewport({scale:Math.max(scale,0.1)});
-             const canvas=document.createElement('canvas');canvas.className='pdf-page';
-             canvas.width=Math.ceil(viewport.width*1.5);canvas.height=Math.ceil(viewport.height*1.5);
-             const renderViewport=page.getViewport({scale:Math.max(scale,0.1)*1.5});
-             await page.render({canvasContext:canvas.getContext('2d'),viewport:renderViewport}).promise;
-             src.parentNode.insertBefore(canvas,src);
-           }
-         }catch(err){
-           const bad=document.createElement('section');bad.className='evidence-page';
-           bad.innerHTML='<div class="missing">تعذر عرض ملف PDF للطباعة. افتح الشاهد من المنصة واطبعه مباشرة.</div>';
-           src.parentNode.insertBefore(bad,src);
+       let mod=null;
+       try{
+         mod=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");
+         mod.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
+       }catch(importError){
+         for(const src of sources){showPdfFailure(src,"تعذر تحميل مكتبة قراءة PDF. "+(importError?.message||"تحقق من الاتصال بالإنترنت."));src.remove()}
+       }
+       if(mod){
+         for(const src of sources){
+           try{
+             const pdf=await mod.getDocument({url:src.dataset.url}).promise;
+             for(let n=1;n<=pdf.numPages;n++){
+               const page=await pdf.getPage(n),base=page.getViewport({scale:1});
+               const maxW=202/25.4*96,maxH=289/25.4*96;
+               const scale=Math.min(maxW/base.width,maxH/base.height);
+               const renderScale=Math.max(scale,0.1);
+               const viewport=page.getViewport({scale:renderScale});
+               const canvas=document.createElement("canvas");canvas.className="pdf-page";
+               canvas.width=Math.ceil(viewport.width*1.5);canvas.height=Math.ceil(viewport.height*1.5);
+               const renderViewport=page.getViewport({scale:renderScale*1.5});
+               await page.render({canvasContext:canvas.getContext("2d"),viewport:renderViewport}).promise;
+               const wrap=document.createElement("section");wrap.className="evidence-page pdf-page-wrap";wrap.appendChild(canvas);
+               src.parentNode.insertBefore(wrap,src);
+             }
+           }catch(err){showPdfFailure(src,err?.message||"تعذر قراءة الملف.")}
+           finally{src.remove()}
          }
-         src.remove();
        }
      }
-     const imgs=[...document.images];
-     await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(r=>{img.onload=r;img.onerror=r})));
-     finish();
-   }catch(err){console.error(err);finish()}
+     await Promise.all([...document.images].map(async img=>{
+       try{if(img.decode)await img.decode();else if(!img.complete)await new Promise(resolve=>{img.onload=resolve;img.onerror=resolve})}catch(e){}
+     }));
+     if(document.fonts?.ready)await document.fonts.ready.catch(()=>{});
+   }catch(err){
+     console.error("خطأ أثناء تجهيز الشواهد للطباعة",err);
+     document.querySelectorAll(".pdf-source").forEach(src=>{showPdfFailure(src,err?.message||"حدث خطأ غير متوقع.");src.remove()});
+   }finally{finish()}
  })();
- <\/script></body></html>`);
+<\/script></body></html>`);
  w.document.close();
- // إذا تأخر محرك المتصفح في تشغيل السكربت، لا نترك نافذة الطباعة بيضاء.
- setTimeout(()=>{try{if(!w.closed){w.focus();w.print()}}catch(e){}},5000);
+ // لا نطبع بمؤقت ثابت؛ ننتظر اكتمال تحميل الصور وتحويل جميع صفحات PDF أولًا.
 }
 
 function openProgram(id){
