@@ -1092,7 +1092,7 @@ async function parsePlanPdf(ev){
     const timingText=await recognizeArabicCell(worker,timingCanvas,"6");
     const label=parseOcrWeekLabel(timingText);
     const dateRange=parseOcrDateRange(timingText);
-    if(label)activeTiming=label;
+    if(label&&label!==activeTiming){activeTiming=label;activeStart="";activeEnd=""}
     else if(!activeTiming||activeTiming==="غير محدد")activeTiming="غير محدد";
     if(dateRange){activeStart=dateRange.start;activeEnd=dateRange.end}
     const groupTop=groupBounds[gi],groupBottom=groupBounds[gi+1];
@@ -1186,6 +1186,7 @@ function esc(v){return String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt
 function escHtml(v){return String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")}
 async function approveImport(){
  const sid=+semesterSelect.value;if(!sid||!parsedPrograms.length)return;
+ const missing=parsedPrograms.filter(x=>!String(x.name||"").trim());if(missing.length){alert("توجد "+missing.length+" صفوف بلا اسم برنامج. أكمل أسماءها من جدول المراجعة أولًا.");return}
  if(!confirm(`سيتم إضافة ${parsedPrograms.length} برنامجًا إلى الفصل المحدد. هل تريد المتابعة؟`))return;
  const rows=parsedPrograms.map((x,i)=>({semester_id:sid,name:x.name.trim(),week_no:weekNumber(x.week_label||x.week),execution_timing:x.week_label||x.week||"غير محدد",week_start_date:x.week_start_date?.trim()||null,week_end_date:x.week_end_date?.trim()||null,plan_order:+x.source_number||i+1,owner:x.owner.trim(),status:"لم ينفذ",progress:0}));
  const r=await sb.from("programs").insert(rows);if(r.error)return alert(r.error.message);
