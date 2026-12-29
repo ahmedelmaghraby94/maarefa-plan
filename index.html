@@ -1091,7 +1091,7 @@ async function parsePlanPdf(ev){
    await page.render({canvasContext:ctx,viewport}).promise;
    const yTop=pageNo===1?.18:.01;
    const rowRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.943,.982,yTop,.985,.45);
-   const headerBottom=pageNo===1?(rowRules[1]||rowRules[0]):rowRules[0];
+   const headerBottom=rowRules[1]||rowRules[0];
    if(!headerBottom)throw new Error("تعذر تحديد حدود صفوف الجدول في الصفحة "+pageNo);
    const rowBounds=[headerBottom,...rowRules.filter(y=>y>headerBottom+3)];
    if(rowBounds.length<2)throw new Error("لم يتم العثور على صفوف برامج في الصفحة "+pageNo);
@@ -1105,10 +1105,10 @@ async function parsePlanPdf(ev){
     const top=rowBounds[ri]+2,bottom=rowBounds[ri+1]-2;if(bottom-top<8)continue;
     const programCanvas=cropPdfCell(canvas,canvas.width*.367,top,canvas.width*.823,bottom,1.55);
     const ownerCanvas=cropPdfCell(canvas,canvas.width*.215,top,canvas.width*.367,bottom,1.9);
-    let name=await recognizeArabicCell(worker,programCanvas,"13");
-    let owner=await recognizeArabicCell(worker,ownerCanvas,"13");
-    if(!name)name=await recognizeArabicCell(worker,programCanvas,"6");
-    if(!owner)owner=await recognizeArabicCell(worker,ownerCanvas,"6");
+    let name=await recognizeArabicCell(worker,programCanvas,"6");
+    let owner=await recognizeArabicCell(worker,ownerCanvas,"6");
+    if(!name)name=await recognizeArabicCell(worker,programCanvas,"13");
+    if(!owner)owner=await recognizeArabicCell(worker,ownerCanvas,"13");
     name=cleanOcrValue(name).replace(/^[\d٠-٩۰-۹\s.,،-]+/,"").replace(/[\d٠-٩۰-۹]{3,}/g,"").trim();
     owner=cleanOcrValue(owner).replace(/^[|،\s-]+|[|،\s-]+$/g,"").trim();
     pageRows.push({name,owner,source_number:allRows.length+pageRows.length+1,pageNo,rowTop:rowBounds[ri],rowBottom:rowBounds[ri+1],week_label:activeTiming,week_start_date:activeStart,week_end_date:activeEnd});
