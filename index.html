@@ -1031,15 +1031,43 @@ function parseOcrWeekLabel(value){
  for(const word of ordinals)if(t.includes(word))return "الأسبوع "+word;
  return "";
 }
+function normalizeOcrDateText(value){
+ let t=normalizePdfDigits(cleanOcrValue(value)).replace(/[٫،]/g," ").replace(/[‐‑‒–—]/g,"-");
+ t=t.replace(/[Oo]/g,"0").replace(/[Il|]/g,"1").replace(/[Ss]/g,"5").replace(/[Bb]/g,"8");
+ return t.replace(/\s+/g," ").trim();
+}
 function parseOcrDateRange(value){
- const t=normalizePdfDigits(cleanOcrValue(value)).replace(/[٫،]/g," ").replace(/\s+/g," ");
- let m=t.match(/(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*\/\s*(\d{1,2})/);
+ const t=normalizeOcrDateText(value);
+ const pair=(a,b,c,d)=>({start:arabicDigits(a+"/"+b),end:arabicDigits(c+"/"+d)});
+ let m;
+ // ٩ - ١٣/٨ or ٩/٨ - ١٣/٨
+ m=t.match(/(?:^|\D)(\d{1,2})\s*\/\s*(\d{1,2})\s*-\s*(\d{1,2})\s*\/\s*(\d{1,2})(?:\D|$)/);
+ if(m)return pair(m[1],m[2],m[3],m[4]);
+ m=t.match(/(?:^|\D)(\d{1,2})\s*-\s*(\d{1,2})\s*\/\s*(\d{1,2})(?:\D|$)/);
  if(m)return {start:arabicDigits(m[1]+"/"+m[3]),end:arabicDigits(m[2]+"/"+m[3])};
- m=t.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*\/\s*(\d{1,2})/);
- if(m)return {start:arabicDigits(m[1]+"/"+m[2]),end:arabicDigits(m[3]+"/"+m[4])};
+ // ٩/٨ - ١٣/٨ written with a long dash or separated OCR punctuation
+ m=t.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:-|الى|إلى|حتى)\s*(\d{1,2})\s*\/\s*(\d{1,2})/);
+ if(m)return pair(m[1],m[2],m[3],m[4]);
+ // Dates separated into OCR tokens, e.g. ٩ / ٨   ١٣ / ٨
  const dates=[...t.matchAll(/(\d{1,2})\s*\/\s*(\d{1,2})/g)];
- if(dates.length>=2)return {start:arabicDigits(dates[0][1]+"/"+dates[0][2]),end:arabicDigits(dates[1][1]+"/"+dates[1][2])};
+ if(dates.length>=2)return pair(dates[0][1],dates[0][2],dates[1][1],dates[1][2]);
+ // OCR sometimes reads ٩ ١٣/٨, where the first day has no repeated month
+ m=t.match(/(?:^|\D)(\d{1,2})\s+(\d{1,2})\s*\/\s*(\d{1,2})(?:\D|$)/);
+ if(m&&Number(m[1])<=31&&Number(m[2])<=31&&Number(m[3])<=12)return {start:arabicDigits(m[1]+"/"+m[3]),end:arabicDigits(m[2]+"/"+m[3])};
  return null;
+}
+async function recognizeWeekCell(worker,canvas){
+ const outputs=[];
+ for(const psm of ["6","11","7"]){
+  try{outputs.push(await recognizeArabicCell(worker,canvas,psm))}catch(_){}
+ }
+ try{
+  await worker.setParameters({tessedit_pageseg_mode:"11",tessedit_char_whitelist:"0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹/.-–— "});
+  const r=await worker.recognize(canvas);outputs.push(cleanOcrValue(r?.data?.text||""));
+ }catch(_){}
+ const unique=[...new Set(outputs.map(cleanOcrValue).filter(Boolean))];
+ const parsed=unique.map(text=>({text,range:parseOcrDateRange(text),label:parseOcrWeekLabel(text)}));
+ return {text:unique.join(" | "),range:parsed.find(x=>x.range)?.range||null,label:parsed.find(x=>x.label)?.label||""};
 }
 async function parsePlanPdf(ev){
  const file=ev.target.files?.[0];if(!file)return;
@@ -1067,7 +1095,7 @@ async function parsePlanPdf(ev){
    if(!headerBottom)throw new Error("تعذر تحديد حدود صفوف الجدول في الصفحة "+pageNo);
    const rowBounds=[headerBottom,...rowRules.filter(y=>y>headerBottom+3)];
    if(rowBounds.length<2)throw new Error("لم يتم العثور على صفوف برامج في الصفحة "+pageNo);
-   const timingRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.823,.943,yTop,.985,.34);
+   const timingRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.823,.943,yTop,.985,.27);
    const groupBounds=[headerBottom,...timingRules.filter(y=>y>headerBottom+3)];
    const lastRowBottom=rowBounds[rowBounds.length-1];
    if(groupBounds[groupBounds.length-1]<lastRowBottom-3)groupBounds.push(lastRowBottom);
@@ -1089,12 +1117,14 @@ async function parsePlanPdf(ev){
    for(let gi=0;gi<groupBounds.length-1;gi++){
     const gt=groupBounds[gi]+3,gb=groupBounds[gi+1]-3;if(gb-gt<12)continue;
     const timingCanvas=cropPdfCell(canvas,canvas.width*.823,gt,canvas.width*.943,gb,2.2);
-    const timingText=await recognizeArabicCell(worker,timingCanvas,"6");
-    const label=parseOcrWeekLabel(timingText);
-    const dateRange=parseOcrDateRange(timingText);
+    const timingResult=await recognizeWeekCell(worker,timingCanvas);
+    const timingText=timingResult.text;
+    const label=timingResult.label||parseOcrWeekLabel(timingText);
+    const dateRange=timingResult.range||parseOcrDateRange(timingText);
     if(label&&label!==activeTiming){activeTiming=label;activeStart="";activeEnd=""}
     else if(!activeTiming||activeTiming==="غير محدد")activeTiming="غير محدد";
     if(dateRange){activeStart=dateRange.start;activeEnd=dateRange.end}
+    if(!dateRange&&activeTiming.startsWith("الأسبوع")&&timingText){const fallbackRange=parseOcrDateRange(timingText.replace(/[|،]/g," "));if(fallbackRange){activeStart=fallbackRange.start;activeEnd=fallbackRange.end}}
     const groupTop=groupBounds[gi],groupBottom=groupBounds[gi+1];
     for(const row of pageRows){
      const center=(row.rowTop+row.rowBottom)/2;
@@ -1110,7 +1140,7 @@ async function parsePlanPdf(ev){
    allRows.push(...pageRows);
   }
   parsedPrograms=allRows.map((x,i)=>({...x,week:x.week_label||"غير محدد",status:"لم ينفذ",progress:0}));
-  const missingNames=parsedPrograms.filter(x=>!x.name).length,missingOwners=parsedPrograms.filter(x=>!x.owner).length,missingDates=parsedPrograms.filter(x=>!x.week_start_date||!x.week_end_date).length;
+  const missingNames=parsedPrograms.filter(x=>!x.name).length,missingOwners=parsedPrograms.filter(x=>!x.owner).length,missingDates=parsedPrograms.filter(x=>!x.week_start_date||!x.week_end_date).length,weekGroups=[...new Set(parsedPrograms.map(x=>x.week_label).filter(x=>x&&x.startsWith("الأسبوع")))];
   parseStatus.innerHTML='<p class="success">اكتمل تحليل '+arabicDigits(pdf.numPages)+' صفحات. تم التعرف على '+arabicDigits(parsedPrograms.length)+' صفًا. الحقول التي تحتاج مراجعة: أسماء برامج '+arabicDigits(missingNames)+'، أسماء منفذين '+arabicDigits(missingOwners)+'، تواريخ أسبوع '+arabicDigits(missingDates)+'. راجع البيانات قبل الاعتماد.</p>';
   renderImportPreview();
  }catch(e){
