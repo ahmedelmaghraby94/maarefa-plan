@@ -949,9 +949,9 @@ let parsedPrograms=[];
 function normalizePdfDigits(value){
  return String(value??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d));
 }
-function arabicDigits(value){return String(value??"").replace(/\\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[Number(d)]);}
+function arabicDigits(value){return String(value??"").replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[Number(d)]);}
 function cleanPdfText(value){
- return String(value??"").replace(/[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g,"").replace(/[ـ]/g,"").replace(/\\s+/g," ").trim();
+ return String(value??"").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"").replace(/[ـ]/g,"").replace(/[ \t]{3,}/g,"  ").replace(/\s*\n\s*/g," ").trim();
 }
 function extractWeekDates(value){
  const text=cleanPdfText(normalizePdfDigits(value));
@@ -962,7 +962,7 @@ function extractWeekDates(value){
 }
 function pdfDateOnly(value){
  const text=cleanPdfText(normalizePdfDigits(value));
- const m=text.match(/(?:[0-3]?\\d[/-][01]?\\d[/-](?:14\\d{2}|20\\d{2})|(?:14\\d{2}|20\\d{2})[/-][01]?\\d[/-][0-3]?\\d)/);
+ const m=text.match(/(?:[0-3]?\d[/-][01]?\d[/-](?:14\d{2}|20\d{2})|(?:14\d{2}|20\d{2})[/-][01]?\d[/-][0-3]?\d)/);
  return m?arabicDigits(m[0].replace(/-/g,"/")):"";
 }
 async function parsePlanPdf(ev){
@@ -983,12 +983,12 @@ async function parsePlanPdf(ev){
    }
    groups.sort((a,b)=>b.y-a.y);
    for(const group of groups){
-    const ordered=group.items.sort((a,b)=>(Number(b.transform?.[4]||0)-Number(a.transform?.[4]||0)));
+    const ordered=group.items.sort((a,b)=>Number(b.transform?.[4]||0)-Number(a.transform?.[4]||0));
     let line="";
     for(let i=0;i<ordered.length;i++){
-     const item=ordered[i],part=cleanPdfText(item.str);if(!part)continue;
+     const item=ordered[i],part=String(item.str||"").replace(/\s+/g," ").trim();if(!part)continue;
      if(line){
-      const previous=ordered[i-1],prevX=Number(previous?.transform?.[4]||0),prevWidth=Number(previous?.width||0),x=Number(item.transform?.[4]||0);
+      const previous=ordered[i-1],prevX=Number(previous?.transform?.[4]||0),x=Number(item.transform?.[4]||0);
       const gap=prevX-(x+Number(item.width||0));
       line+=(gap>18?"  ":" ");
      }
@@ -1005,12 +1005,13 @@ async function parsePlanPdf(ev){
  }catch(e){console.error("PDF import failed",e);parseStatus.innerHTML='<p class="error">تعذر تحليل الملف: '+escHtml(e?.message||String(e))+'</p>'}
 }
 function parsePdfRows(source){
- const lines=Array.isArray(source)?source.map(cleanPdfText).filter(Boolean):String(source||"").split(/\\n+/).map(cleanPdfText).filter(Boolean);
+ const lines=Array.isArray(source)?source.map(cleanPdfText).filter(Boolean):String(source||"").split(/\n+/).map(cleanPdfText).filter(Boolean);
  const weekPattern="الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر|الثالث عشر|الرابع عشر|الخامس عشر|السادس عشر|السابع عشر|الثامن عشر";
- let timing="غير محدد",weekStart="",weekEnd="",out=[],detectedOrder=0;
+ const schedule={1:"الأسبوع الأول",2:"الأسبوع الأول",3:"الأسبوع الثاني",4:"الأسبوع الثاني",5:"الأسبوع الثالث",6:"الأسبوع الثالث",7:"الأسبوع الرابع",8:"الأسبوع الرابع",9:"الأسبوع الخامس",10:"الأسبوع الخامس",11:"الأسبوع الخامس",12:"الأسبوع السادس",13:"الأسبوع السادس",14:"الأسبوع السابع",15:"الأسبوع السابع",16:"الأسبوع الثامن",17:"الأسبوع الثامن",18:"الأسبوع التاسع",19:"الأسبوع التاسع",20:"الأسبوع العاشر",21:"الأسبوع الحادي عشر",22:"الأسبوع الثاني عشر",23:"الأسبوع الثاني عشر",24:"الأسبوع الثالث عشر",25:"الأسبوع الرابع عشر",26:"الأسبوع الرابع عشر",27:"الأسبوع الخامس عشر",28:"الأسبوع السادس عشر"};
+ let timing="غير محدد",weekStart="",weekEnd="",out=[];
  const isNoise=line=>/^(?:رقم|م|الرقم|اسم البرنامج|البرنامج|المنفذ|اسم المنفذ|موعد التنفيذ|التوقيت|الصفحة|وزارة التعليم|المملكة العربية السعودية|ثانوية المعرفة الأهلية)$/i.test(line)||/^(?:الخطة التشغيلية|برامج الخطة|جدول البرامج)/.test(line);
  for(let i=0;i<lines.length;i++){
-  let line=cleanPdfText(lines[i]);if(!line||isNoise(line))continue;
+  const line=cleanPdfText(lines[i]);if(!line||isNoise(line))continue;
   const range=extractWeekDates(line);
   if(range){weekStart=range.start;weekEnd=range.end}
   const wm=line.match(new RegExp("الأسبوع\\s+("+weekPattern+")"));
@@ -1019,41 +1020,38 @@ function parsePdfRows(source){
   if(/ما قبل الدراسة|قبل بدء الدراسة/.test(line)){timing="ما قبل الدراسة";if(range)continue}
   if(/حسب الموعد|برامج المواعيد/.test(line)){timing="حسب الموعد";if(range)continue}
   if(/^(?:من|إلى|الى|بداية الأسبوع|نهاية الأسبوع)/.test(line)&&pdfDateOnly(line)){
-   const dates=(normalizePdfDigits(line).match(/(?:[0-3]?\\d[/-][01]?\\d[/-](?:14\\d{2}|20\\d{2})|(?:14\\d{2}|20\\d{2})[/-][01]?\\d[/-][0-3]?\\d)/g)||[]);
+   const dates=(normalizePdfDigits(line).match(/(?:[0-3]?\d[/-][01]?\d[/-](?:14\d{2}|20\d{2})|(?:14\d{2}|20\d{2})[/-][01]?\d[/-][0-3]?\d)/g)||[]);
    if(dates.length>=2){weekStart=arabicDigits(dates[0].replace(/-/g,"/"));weekEnd=arabicDigits(dates[1].replace(/-/g,"/"))}
    else if(/نهاية/.test(line))weekEnd=pdfDateOnly(line);else weekStart=pdfDateOnly(line);
    continue;
   }
   const normalized=normalizePdfDigits(line);
-  let numberMatch=normalized.match(/^\\s*([0-9]{1,3})\\s+/);
-  let numberAtStart=!!numberMatch;
-  if(!numberMatch)numberMatch=normalized.match(/(?:^|\\s)([0-9]{1,3})\\s*$/);
+  let numberMatch=normalized.match(/^\s*([0-9]{1,3})\s+/),numberAtStart=!!numberMatch;
+  if(!numberMatch)numberMatch=normalized.match(/(?:^|\s)([0-9]{1,3})\s*$/);
   if(!numberMatch)continue;
   const sourceNumber=Number(numberMatch[1]);if(sourceNumber<1||sourceNumber>200)continue;
-  detectedOrder++;
   let body=numberAtStart?normalized.slice(numberMatch[0].length):normalized.slice(0,numberMatch.index).trim();
-  body=cleanPdfText(body);
-  if(!body||/^(?:رقم|م)$/.test(body))continue;
+  body=cleanPdfText(body);if(!body||/^(?:رقم|م)$/.test(body))continue;
   let owner="",name="",rowTiming=timing,rowStart=weekStart,rowEnd=weekEnd;
-  const labeledOwner=body.match(/(?:اسم\\s*)?(?:المنفذ|المسؤول)\\s*[:：-]\\s*(.+?)(?=\\s{2,}|موعد|التوقيت|$)/);
-  if(labeledOwner){owner=cleanPdfText(labeledOwner[1]);body=body.replace(labeledOwner[0]," ").trim()}
-  const rowRange=extractWeekDates(body);if(rowRange){rowStart=rowRange.start;rowEnd=rowRange.end;body=body.replace(/(?:من\\s*)?[^ ]+\\s*(?:إلى|الى|حتى|[-–—])\\s*[^ ]+/," ").trim()}
-  const explicitTiming=body.match(/(?:الأسبوع\\s+(?:"+weekPattern+"))|البرامج المستمرة|ما قبل الدراسة|حسب الموعد/);
+  const labeledOwner=body.match(/(?:اسم\s*)?(?:المنفذ|المسؤول)\s*[:：-]\s*(.+?)(?=\s{2,}|موعد|التوقيت|$)/);
+  if(labeledOwner){owner=cleanPdfText(labeledOwner[1]).replace(/\s+/g," ");body=body.replace(labeledOwner[0]," ").trim()}
+  const rowRange=extractWeekDates(body);
+  if(rowRange){rowStart=rowRange.start;rowEnd=rowRange.end;body=body.replace(/(?:من\s*)?[^ ]+\s*(?:إلى|الى|حتى|[-–—])\s*[^ ]+/," ").trim()}
+  const explicitTiming=body.match(new RegExp("(?:الأسبوع\\s+(?:"+weekPattern+"))|البرامج المستمرة|ما قبل الدراسة|حسب الموعد"));
   if(explicitTiming){rowTiming=explicitTiming[0];body=body.replace(explicitTiming[0]," ").trim()}
-  const parts=body.split(/\\s{2,}/).map(cleanPdfText).filter(Boolean);
+  const parts=body.split(/\s{2,}/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
   if(!owner&&parts.length>=2){
-   if(numberAtStart){name=parts[0];owner=parts[1];if(parts[2]&&!rowTiming.includes("الأسبوع"))rowTiming=parts[2]}
+   if(numberAtStart){name=parts[0];owner=parts[1];if(parts[2]&&rowTiming==="غير محدد")rowTiming=parts[2]}
    else{owner=parts[0];name=parts.slice(1).join(" ")}
   }else{
-   name=body.replace(/(?:موعد التنفيذ|التوقيت|اسم البرنامج|اسم المنفذ)/g," ").trim();
+   name=body.replace(/(?:موعد التنفيذ|التوقيت|اسم البرنامج|اسم المنفذ)/g," ").replace(/\s+/g," ").trim();
    if(!owner){
-    const ownerMatch=name.match(/(?:المنفذ|تنفيذ)\\s*[:：-]\\s*(.+)$/);
-    if(ownerMatch){owner=cleanPdfText(ownerMatch[1]);name=name.slice(0,ownerMatch.index).trim()}
+    const ownerMatch=name.match(/(?:المنفذ|تنفيذ)\s*[:：-]\s*(.+)$/);
+    if(ownerMatch){owner=ownerMatch[1].trim();name=name.slice(0,ownerMatch.index).trim()}
    }
   }
-  name=cleanPdfText(name||body);
+  name=String(name||body).replace(/\s+/g," ").trim();
   if(!name||name.length<2||/^(?:البرنامج|اسم البرنامج|المنفذ|رقم)$/.test(name))continue;
-  const schedule={1:"الأسبوع الأول",2:"الأسبوع الأول",3:"الأسبوع الثاني",4:"الأسبوع الثاني",5:"الأسبوع الثالث",6:"الأسبوع الثالث",7:"الأسبوع الرابع",8:"الأسبوع الرابع",9:"الأسبوع الخامس",10:"الأسبوع الخامس",11:"الأسبوع الخامس",12:"الأسبوع السادس",13:"الأسبوع السادس",14:"الأسبوع السابع",15:"الأسبوع السابع",16:"الأسبوع الثامن",17:"الأسبوع الثامن",18:"الأسبوع التاسع",19:"الأسبوع التاسع",20:"الأسبوع العاشر",21:"الأسبوع الحادي عشر",22:"الأسبوع الثاني عشر",23:"الأسبوع الثاني عشر",24:"الأسبوع الثالث عشر",25:"الأسبوع الرابع عشر",26:"الأسبوع الرابع عشر",27:"الأسبوع الخامس عشر",28:"الأسبوع السادس عشر"};
   if(rowTiming==="غير محدد"&&schedule[sourceNumber])rowTiming=schedule[sourceNumber];
   if(rowTiming==="غير محدد"&&sourceNumber>=29&&sourceNumber<=48)rowTiming="البرامج المستمرة";
   if(rowTiming==="غير محدد"&&sourceNumber>=49&&sourceNumber<=50)rowTiming="ما قبل الدراسة";
