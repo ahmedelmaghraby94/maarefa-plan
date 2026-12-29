@@ -627,7 +627,7 @@ async function loadPrograms(sid){
  if(r.error) throw new Error("تعذر تحميل البرامج: "+r.error.message);
  programs=r.data||[];
  if(!programs.length){
-   const all=await sb.from("programs").select("id,semester_id,name,week_no,execution_timing,execution_date,owner,status,progress,plan_order,created_at,added_via_button,defer_reason,deferred_until").order("plan_order",{ascending:true});
+   const all=await sb.from("programs").select("id,semester_id,name,week_no,execution_timing,execution_date,week_start_date,week_end_date,owner,status,progress,plan_order,created_at,added_via_button,defer_reason,deferred_until").order("plan_order",{ascending:true});
    if(all.error) throw new Error("تعذر قراءة برامج الخطة: "+all.error.message);
    const allRows=all.data||[];
    const match=allRows.filter(x=>Number(x.semester_id)===Number(sid));
