@@ -367,9 +367,9 @@ body{padding-bottom:env(safe-area-inset-bottom)}@media(max-width:700px){aside{pa
 </section>
 
 <section id="import" class="page" hidden>
- <div class="hero"><div><h2>استيراد برامج الفصل الجديد</h2><p>ارفع ملف PDF للخطة، وسيحلل الجداول العربية ويستخرج اسم البرنامج وموعد التنفيذ واسم المنفذ وتاريخ بداية الأسبوع ونهايته، مع إمكانية مراجعة كل حقل وتعديله قبل الاعتماد.</p><div id="ctx-import" class="semester-context"></div></div></div>
+ <div class="hero"><div><h2>استيراد برامج الفصل الجديد</h2><p>ارفع ملف PDF للخطة، وسيستخدم التعرف الضوئي لقراءة الجداول العربية حتى إن كانت الصفحات صورًا، مع ربط البرامج بموعد الأسبوع والمنفذين وتاريخي البداية والنهاية، ثم مراجعة كل حقل قبل الاعتماد.</p><div id="ctx-import" class="semester-context"></div></div></div>
  <div class="card">
-   <label class="drop"><input id="pdfInput" type="file" accept="application/pdf" onchange="parsePlanPdf(event)"><b>اختر ملف PDF</b><small>يدعم الجداول العربية، وأرقام الصفحات والأرقام العربية أو الإنجليزية. ستظهر البيانات للمراجعة من اليمين إلى اليسار قبل الحفظ.</small></label>
+   <label class="drop"><input id="pdfInput" type="file" accept="application/pdf" onchange="parsePlanPdf(event)"><b>اختر ملف PDF</b><small>يدعم الجداول العربية المصورة والنصية، ويقرأ الصفوف والخلايا المدمجة والمنفذين المتعددين. تظهر النتائج للمراجعة والتعديل من اليمين إلى اليسار قبل الحفظ.</small></label>
    <div id="parseStatus"></div>
    <div id="importPreview"></div>
    <div id="importActions" hidden><button onclick="approveImport()">اعتماد البرامج في الفصل المحدد</button></div>
@@ -965,44 +965,160 @@ function pdfDateOnly(value){
  const m=text.match(/(?:[0-3]?\d[/-][01]?\d[/-](?:14\d{2}|20\d{2})|(?:14\d{2}|20\d{2})[/-][01]?\d[/-][0-3]?\d)/);
  return m?arabicDigits(m[0].replace(/-/g,"/")):"";
 }
+async function loadArabicOcr(){
+ if(window.Tesseract)return window.Tesseract;
+ await new Promise((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+  script.onload=resolve;script.onerror=()=>reject(new Error("تعذر تحميل محرك قراءة الجداول العربية"));
+  document.head.appendChild(script);
+ });
+ if(!window.Tesseract)throw new Error("محرك OCR غير متاح");
+ return window.Tesseract;
+}
+function findPdfHorizontalRules(ctx,width,height,x1f,x2f,y1f,y2f,ratio=.45){
+ const x1=Math.floor(width*x1f),x2=Math.floor(width*x2f),y1=Math.floor(height*y1f),y2=Math.floor(height*y2f);
+ const data=ctx.getImageData(0,0,width,height).data,sampleStep=2,limit=Math.max(3,Math.floor(((x2-x1)/sampleStep)*ratio)),hits=[];
+ for(let y=y1;y<y2;y++){
+  let count=0;
+  for(let x=x1;x<x2;x+=sampleStep){
+   const p=(y*width+x)*4,lum=data[p]*.299+data[p+1]*.587+data[p+2]*.114;
+   if(lum>70&&lum<215)count++;
+  }
+  if(count>=limit)hits.push(y);
+ }
+ const runs=[];
+ for(const y of hits){if(!runs.length||y-runs[runs.length-1][runs[runs.length-1].length-1]>2)runs.push([]);runs[runs.length-1].push(y)}
+ return runs.map(r=>Math.round(r.reduce((a,v)=>a+v,0)/r.length));
+}
+function cropPdfCell(source,x1,y1,x2,y2,scale=1.6){
+ const c=document.createElement("canvas"),w=Math.max(2,Math.round(x2-x1)),h=Math.max(2,Math.round(y2-y1));
+ c.width=Math.round(w*scale);c.height=Math.round(h*scale);
+ const ctx=c.getContext("2d",{willReadFrequently:true});
+ ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(source,x1,y1,w,h,0,0,c.width,c.height);
+ return c;
+}
+function cleanOcrValue(value){
+ return String(value??"").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"").replace(/[ـ]/g,"").replace(/[|¦]/g," ").replace(/\s+/g," ").trim();
+}
+async function recognizeArabicCell(worker,canvas,psm="13"){
+ await worker.setParameters({tessedit_pageseg_mode:psm,preserve_interword_spaces:"1"});
+ const result=await worker.recognize(canvas),words=(result?.data?.words||[]).filter(w=>cleanOcrValue(w.text)&&Number(w.confidence??0)>=12);
+ if(!words.length)return cleanOcrValue(result?.data?.text||"");
+ const lines=[];
+ words.sort((a,b)=>{
+  const ay=(a.bbox.y0+a.bbox.y1)/2,by=(b.bbox.y0+b.bbox.y1)/2;
+  return ay-by||b.bbox.x0-a.bbox.x0;
+ });
+ for(const word of words){
+  const cy=(word.bbox.y0+word.bbox.y1)/2;
+  let line=lines.find(x=>Math.abs(x.y-cy)<=Math.max(12,(word.bbox.y1-word.bbox.y0)*.38));
+  if(!line){line={y:cy,words:[]};lines.push(line)}
+  line.words.push(word);
+ }
+ return lines.sort((a,b)=>a.y-b.y).map(line=>line.words.sort((a,b)=>b.bbox.x0-a.bbox.x0).map(w=>cleanOcrValue(w.text)).filter(Boolean).join(" ")).filter(Boolean).join("، ");
+}
+function parseOcrWeekLabel(value){
+ const t=cleanOcrValue(value);
+ if(/البرامج?\s*المستمرة|المستمرة/.test(t))return "البرامج المستمرة";
+ if(/ما\s*قبل\s*الدراسة/.test(t))return "ما قبل الدراسة";
+ if(/حسب\s*الموعد/.test(t))return "حسب الموعد";
+ const ordinals=["الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع","العاشر","الحادي عشر","الثاني عشر","الثالث عشر","الرابع عشر","الخامس عشر","السادس عشر"];
+ const m=t.match(/الأسبوع\s*(الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر|الثالث عشر|الرابع عشر|الخامس عشر|السادس عشر)/);
+ if(m)return "الأسبوع "+m[1];
+ const n=normalizePdfDigits(t).match(/الأسبوع\s*([0-9]{1,2})/);
+ if(n&&Number(n[1])>=1&&Number(n[1])<=16)return "الأسبوع "+arabicDigits(n[1]);
+ for(const word of ordinals)if(t.includes(word))return "الأسبوع "+word;
+ return "";
+}
+function parseOcrDateRange(value){
+ const t=normalizePdfDigits(cleanOcrValue(value)).replace(/[٫،]/g," ").replace(/\s+/g," ");
+ let m=t.match(/(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*\/\s*(\d{1,2})/);
+ if(m)return {start:arabicDigits(m[1]+"/"+m[3]),end:arabicDigits(m[2]+"/"+m[3])};
+ m=t.match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\s*\/\s*(\d{1,2})/);
+ if(m)return {start:arabicDigits(m[1]+"/"+m[2]),end:arabicDigits(m[3]+"/"+m[4])};
+ const dates=[...t.matchAll(/(\d{1,2})\s*\/\s*(\d{1,2})/g)];
+ if(dates.length>=2)return {start:arabicDigits(dates[0][1]+"/"+dates[0][2]),end:arabicDigits(dates[1][1]+"/"+dates[1][2])};
+ return null;
+}
 async function parsePlanPdf(ev){
  const file=ev.target.files?.[0];if(!file)return;
- parseStatus.innerHTML="<p>جارٍ تحليل صفحات الملف وترتيب أعمدة الجدول العربي...</p>";
- importActions.hidden=true;importPreview.innerHTML="";
+ parseStatus.innerHTML="<p>جارٍ تجهيز قارئ الجداول العربية...</p>";
+ importActions.hidden=true;importPreview.innerHTML="";parsedPrograms=[];
+ let worker=null;
  try{
   const pdfjs=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
-  const pageLines=[];
+  const Tesseract=await loadArabicOcr();
+  worker=await Tesseract.createWorker("ara",1,{logger:m=>{
+   if(m.status==="recognizing text"&&m.progress)parseStatus.innerHTML="<p>جارٍ التعرف الضوئي على النص العربي... "+Math.round(m.progress*100)+"٪</p>";
+  }});
+  const allRows=[];let activeTiming="غير محدد",activeStart="",activeEnd="";
   for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
-   const page=await pdf.getPage(pageNo),content=await page.getTextContent(),groups=[];
-   for(const item of content.items.filter(x=>String(x.str||"").trim())){
-    const y=Number(item.transform?.[5]||0);let group=groups.find(g=>Math.abs(g.y-y)<3);
-    if(!group){group={y,items:[]};groups.push(group)}
-    group.items.push(item);
+   parseStatus.innerHTML="<p>جارٍ تحليل الصفحة "+arabicDigits(pageNo)+" من "+arabicDigits(pdf.numPages)+" وقراءة خلايا الجدول...</p>";
+   const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:2.5});
+   const canvas=document.createElement("canvas");canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+   const ctx=canvas.getContext("2d",{willReadFrequently:true});
+   await page.render({canvasContext:ctx,viewport}).promise;
+   const yTop=pageNo===1?.18:.01;
+   const rowRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.943,.982,yTop,.985,.45);
+   const headerBottom=pageNo===1?(rowRules[1]||rowRules[0]):rowRules[0];
+   if(!headerBottom)throw new Error("تعذر تحديد حدود صفوف الجدول في الصفحة "+pageNo);
+   const rowBounds=[headerBottom,...rowRules.filter(y=>y>headerBottom+3)];
+   if(rowBounds.length<2)throw new Error("لم يتم العثور على صفوف برامج في الصفحة "+pageNo);
+   const timingRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.823,.943,yTop,.985,.34);
+   const groupBounds=[headerBottom,...timingRules.filter(y=>y>headerBottom+3)];
+   const lastRowBottom=rowBounds[rowBounds.length-1];
+   if(groupBounds[groupBounds.length-1]<lastRowBottom-3)groupBounds.push(lastRowBottom);
+   else groupBounds[groupBounds.length-1]=lastRowBottom;
+   const pageRows=[];
+   for(let ri=0;ri<rowBounds.length-1;ri++){
+    const top=rowBounds[ri]+2,bottom=rowBounds[ri+1]-2;if(bottom-top<8)continue;
+    const programCanvas=cropPdfCell(canvas,canvas.width*.367,top,canvas.width*.823,bottom,1.55);
+    const ownerCanvas=cropPdfCell(canvas,canvas.width*.215,top,canvas.width*.367,bottom,1.9);
+    let name=await recognizeArabicCell(worker,programCanvas,"13");
+    let owner=await recognizeArabicCell(worker,ownerCanvas,"13");
+    if(!name)name=await recognizeArabicCell(worker,programCanvas,"6");
+    if(!owner)owner=await recognizeArabicCell(worker,ownerCanvas,"6");
+    name=cleanOcrValue(name).replace(/^[\d٠-٩۰-۹\s.,،-]+/,"").replace(/[\d٠-٩۰-۹]{3,}/g,"").trim();
+    owner=cleanOcrValue(owner).replace(/^[|،\s-]+|[|،\s-]+$/g,"").trim();
+    pageRows.push({name,owner,source_number:allRows.length+pageRows.length+1,pageNo,rowTop:rowBounds[ri],rowBottom:rowBounds[ri+1],week_label:activeTiming,week_start_date:activeStart,week_end_date:activeEnd});
+    if((ri+1)%5===0)parseStatus.innerHTML="<p>الصفحة "+arabicDigits(pageNo)+": تمت قراءة "+arabicDigits(ri+1)+" صفوف من أصل "+arabicDigits(rowBounds.length-1)+"...</p>";
    }
-   groups.sort((a,b)=>b.y-a.y);
-   for(const group of groups){
-    const ordered=group.items.sort((a,b)=>Number(b.transform?.[4]||0)-Number(a.transform?.[4]||0));
-    let line="";
-    for(let i=0;i<ordered.length;i++){
-     const item=ordered[i],part=String(item.str||"").replace(/\s+/g," ").trim();if(!part)continue;
-     if(line){
-      const previous=ordered[i-1],prevX=Number(previous?.transform?.[4]||0),x=Number(item.transform?.[4]||0);
-      const gap=prevX-(x+Number(item.width||0));
-      line+=(gap>18?"  ":" ");
+   for(let gi=0;gi<groupBounds.length-1;gi++){
+    const gt=groupBounds[gi]+3,gb=groupBounds[gi+1]-3;if(gb-gt<12)continue;
+    const timingCanvas=cropPdfCell(canvas,canvas.width*.823,gt,canvas.width*.943,gb,2.2);
+    const timingText=await recognizeArabicCell(worker,timingCanvas,"6");
+    const label=parseOcrWeekLabel(timingText);
+    const dateRange=parseOcrDateRange(timingText);
+    if(label)activeTiming=label;
+    else if(!activeTiming||activeTiming==="غير محدد")activeTiming="غير محدد";
+    if(dateRange){activeStart=dateRange.start;activeEnd=dateRange.end}
+    const groupTop=groupBounds[gi],groupBottom=groupBounds[gi+1];
+    for(const row of pageRows){
+     const center=(row.rowTop+row.rowBottom)/2;
+     if(center>=groupTop-2&&center<=groupBottom+2){
+      row.week_label=activeTiming;row.week=activeTiming;
+      row.week_start_date=activeStart;row.week_end_date=activeEnd;
      }
-     line+=part;
     }
-    line=cleanPdfText(line);
-    if(line)pageLines.push(line);
+    if(!label&&dateRange&&activeTiming.startsWith("الأسبوع")){
+     for(const oldRow of allRows)if(oldRow.week_label===activeTiming&&!oldRow.week_start_date){oldRow.week_start_date=dateRange.start;oldRow.week_end_date=dateRange.end}
+    }
    }
+   allRows.push(...pageRows);
   }
-  parsedPrograms=parsePdfRows(pageLines);
-  const withDates=parsedPrograms.filter(x=>x.week_start_date||x.week_end_date).length;
-  parseStatus.innerHTML='<p class="success">تمت قراءة '+pdf.numPages+' صفحة. عُثر على '+parsedPrograms.length+' برنامجًا، وتم تحديد تاريخي بداية ونهاية الأسبوع في '+withDates+' برنامجًا. راجع الحقول قبل الاعتماد.</p>';
+  parsedPrograms=allRows.map((x,i)=>({...x,week:x.week_label||"غير محدد",status:"لم ينفذ",progress:0}));
+  const missingNames=parsedPrograms.filter(x=>!x.name).length,missingOwners=parsedPrograms.filter(x=>!x.owner).length,missingDates=parsedPrograms.filter(x=>!x.week_start_date||!x.week_end_date).length;
+  parseStatus.innerHTML='<p class="success">اكتمل تحليل '+arabicDigits(pdf.numPages)+' صفحات. تم التعرف على '+arabicDigits(parsedPrograms.length)+' صفًا. الحقول التي تحتاج مراجعة: أسماء برامج '+arabicDigits(missingNames)+'، أسماء منفذين '+arabicDigits(missingOwners)+'، تواريخ أسبوع '+arabicDigits(missingDates)+'. راجع البيانات قبل الاعتماد.</p>';
   renderImportPreview();
- }catch(e){console.error("PDF import failed",e);parseStatus.innerHTML='<p class="error">تعذر تحليل الملف: '+escHtml(e?.message||String(e))+'</p>'}
+ }catch(e){
+  console.error("Arabic PDF OCR import failed",e);
+  parseStatus.innerHTML='<p class="error">تعذر تحليل الملف: '+escHtml(e?.message||String(e))+'</p>';
+ }finally{
+  if(worker)try{await worker.terminate()}catch(_){}
+ }
 }
 function parsePdfRows(source){
  const lines=Array.isArray(source)?source.map(cleanPdfText).filter(Boolean):String(source||"").split(/\n+/).map(cleanPdfText).filter(Boolean);
