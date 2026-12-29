@@ -46,7 +46,7 @@ setTimeout(function(){
 @media(max-width:950px){aside{width:175px}.stats{grid-template-columns:repeat(2,1fr)}.charts{grid-template-columns:1fr}.table{overflow:auto}table{min-width:900px}}@media(max-width:600px){aside{display:none}.page{padding:16px}.hero{gap:10px;align-items:flex-start}.stats{grid-template-columns:1fr 1fr}.head-title small{display:none}}
 .report-controls{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.report-buttons{display:flex;gap:8px}.outline{background:#fff!important;color:#334155!important;border:1px solid #dbe2ea!important}
 
-.drop{display:grid;place-items:center;gap:8px;border:2px dashed #cfd8e5;border-radius:16px;padding:35px;text-align:center;cursor:pointer}.drop input{display:none}.drop small{color:#64748b}.success{color:#166534;background:#dcfce7;padding:10px;border-radius:9px}.error{color:#991b1b;background:#fee2e2;padding:10px;border-radius:9px}.import-head{display:flex;justify-content:space-between;margin:18px 0 10px}.import-table{overflow:auto}.import-table table{min-width:800px}.import-table input{width:100%;padding:8px;border:1px solid #dbe2ea;border-radius:7px}
+.drop{display:grid;place-items:center;gap:8px;border:2px dashed #cfd8e5;border-radius:16px;padding:35px;text-align:center;cursor:pointer}.drop input{display:none}.drop small{color:#64748b}.success{color:#166534;background:#dcfce7;padding:10px;border-radius:9px}.error{color:#991b1b;background:#fee2e2;padding:10px;border-radius:9px}.import-head{display:flex;justify-content:space-between;margin:18px 0 10px}.import-table{overflow:auto}.import-table table{min-width:800px}.import-table input{width:100%;min-width:110px;padding:9px;border:1px solid #dbe2ea;border-radius:7px;text-align:right;direction:rtl;font:inherit}.import-table th,.import-table td{white-space:normal;vertical-align:middle}.import-table table{min-width:1120px;direction:rtl}.import-table input:focus{outline:2px solid #93c5fd;border-color:#2563eb}.import-date-note{font-size:12px;color:#64748b;margin:8px 0}.import-toolbar{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.import-count{background:#eef4ff;color:#173b70;border-radius:20px;padding:6px 10px;font-weight:800;font-size:12px}
 
 .logo-img{width:90px;height:90px;object-fit:contain}.home-brand{display:flex;align-items:center;gap:18px;margin-bottom:18px;padding:14px 20px;background:linear-gradient(90deg,#fff,#f7fbff)}.home-brand img{width:150px;max-height:78px;object-fit:contain}.home-brand h2{margin:0 0 5px;color:#173b70}.home-brand p{margin:0;color:#64748b}.archive-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 4px;border-bottom:1px solid #edf0f4}.archive-row small{display:block;color:#64748b;margin-top:5px}.archive-row.archived{background:#f8fafc;opacity:.9}.archive-actions{display:flex;gap:7px;flex-wrap:wrap}.danger{background:#ef4444!important;color:#fff!important}@media(max-width:600px){.home-brand{flex-direction:column;text-align:center}.home-brand img{width:180px}.archive-row{align-items:flex-start;flex-direction:column}.archive-actions{width:100%}.logo-img{width:70px;height:70px}}
 
@@ -367,9 +367,9 @@ body{padding-bottom:env(safe-area-inset-bottom)}@media(max-width:700px){aside{pa
 </section>
 
 <section id="import" class="page" hidden>
- <div class="hero"><div><h2>استيراد برامج الفصل الجديد</h2><p>ارفع ملف PDF للخطة الجديدة، وسيستخرج الموقع أسماء البرامج والمنفذين وموعد التنفيذ كما ورد في الخطة، ثم يعرضها لك للمراجعة قبل الاعتماد.</p><div id="ctx-import" class="semester-context"></div></div></div>
+ <div class="hero"><div><h2>استيراد برامج الفصل الجديد</h2><p>ارفع ملف PDF للخطة، وسيحلل الجداول العربية ويستخرج اسم البرنامج وموعد التنفيذ واسم المنفذ وتاريخ بداية الأسبوع ونهايته، مع إمكانية مراجعة كل حقل وتعديله قبل الاعتماد.</p><div id="ctx-import" class="semester-context"></div></div></div>
  <div class="card">
-   <label class="drop"><input id="pdfInput" type="file" accept="application/pdf" onchange="parsePlanPdf(event)"><b>اختر ملف PDF</b><small>يفضل أن يحتوي الملف على جدول البرامج والأسبوع والمنفذ.</small></label>
+   <label class="drop"><input id="pdfInput" type="file" accept="application/pdf" onchange="parsePlanPdf(event)"><b>اختر ملف PDF</b><small>يدعم الجداول العربية، وأرقام الصفحات والأرقام العربية أو الإنجليزية. ستظهر البيانات للمراجعة من اليمين إلى اليسار قبل الحفظ.</small></label>
    <div id="parseStatus"></div>
    <div id="importPreview"></div>
    <div id="importActions" hidden><button onclick="approveImport()">اعتماد البرامج في الفصل المحدد</button></div>
@@ -623,7 +623,7 @@ async function loadSemesters(preferredSid=null){
 async function loadPrograms(sid){
  programs=[];
  if(!sid) throw new Error("لم يتم تحديد الفصل الدراسي الحالي.");
- let r=await sb.from("programs").select("id,semester_id,name,week_no,execution_timing,execution_date,owner,status,progress,plan_order,created_at,added_via_button,defer_reason,deferred_until").eq("semester_id",sid).order("plan_order",{ascending:true});
+ let r=await sb.from("programs").select("id,semester_id,name,week_no,execution_timing,execution_date,week_start_date,week_end_date,owner,status,progress,plan_order,created_at,added_via_button,defer_reason,deferred_until").eq("semester_id",sid).order("plan_order",{ascending:true});
  if(r.error) throw new Error("تعذر تحميل البرامج: "+r.error.message);
  programs=r.data||[];
  if(!programs.length){
@@ -946,73 +946,126 @@ async function printFinalReport(){
  setTimeout(printFinalWhenReady,3000);
 }
 let parsedPrograms=[];
-async function parsePlanPdf(ev){
- const file=ev.target.files?.[0]; if(!file)return;
- parseStatus.textContent="جارٍ قراءة ملف PDF واستخراج النص...";
- importActions.hidden=true; importPreview.innerHTML="";
- try{
-   const pdfjs=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");
-   pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
-   const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
-   let pages=[];
-   for(let i=1;i<=pdf.numPages;i++){
-     const page=await pdf.getPage(i), content=await page.getTextContent();
-     const items=content.items.filter(x=>String(x.str||"").trim());
-     const groups=[];
-     for(const item of items){
-       const y=item.transform?.[5]||0;
-       let g=groups.find(a=>Math.abs(a.y-y)<3);
-       if(!g){g={y,items:[]};groups.push(g)}
-       g.items.push(item);
-     }
-     groups.sort((a,b)=>b.y-a.y);
-     pages.push(groups.map(g=>g.items.sort((a,b)=>(a.transform?.[4]||0)-(b.transform?.[4]||0)).map(x=>x.str).join(" ")).join("\n"));
-   }
-   const text=pages.join("\n");
-   parsedPrograms=parsePdfRows(text);
-   parseStatus.innerHTML=`<p class="success">تمت قراءة ${pdf.numPages} صفحة واستخراج ${parsedPrograms.length} برنامجًا مبدئيًا. راجع البيانات قبل الاعتماد.</p>`;
-   renderImportPreview();
- }catch(e){parseStatus.innerHTML=`<p class="error">تعذر قراءة الملف: ${e.message}</p>`}
+function normalizePdfDigits(value){
+ return String(value??"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d));
 }
-function parsePdfRows(text){
- // الخطة المرفوعة تستخدم جدولًا: التوقيت ثم اسم البرنامج ثم المنفذ ثم رقم البرنامج.
- // نحتفظ بالتوقيت كما ورد في المصدر، بما في ذلك: الأسابيع، البرامج المستمرة، ما قبل الدراسة، حسب الموعد.
- const lines=text.split(/\n+/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
- const weekNames=["الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع","العاشر","الحادي عشر","الثاني عشر","الثالث عشر","الرابع عشر","الخامس عشر","السادس عشر","السابع عشر","الثامن عشر"];
- let timing="غير محدد", out=[], detectedOrder=0;
+function arabicDigits(value){return String(value??"").replace(/\\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[Number(d)]);}
+function cleanPdfText(value){
+ return String(value??"").replace(/[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]/g,"").replace(/[ـ]/g,"").replace(/\\s+/g," ").trim();
+}
+function extractWeekDates(value){
+ const text=cleanPdfText(normalizePdfDigits(value));
+ const date="(?:[0-3]?\\d[/-][01]?\\d[/-](?:14\\d{2}|20\\d{2})|(?:14\\d{2}|20\\d{2})[/-][01]?\\d[/-][0-3]?\\d)";
+ const m=text.match(new RegExp("(" + date + ")\\s*(?:إلى|الى|حتى|[-–—])\\s*(" + date + ")"));
+ if(!m)return null;
+ return {start:arabicDigits(m[1].replace(/-/g,"/")),end:arabicDigits(m[2].replace(/-/g,"/"))};
+}
+function pdfDateOnly(value){
+ const text=cleanPdfText(normalizePdfDigits(value));
+ const m=text.match(/(?:[0-3]?\\d[/-][01]?\\d[/-](?:14\\d{2}|20\\d{2})|(?:14\\d{2}|20\\d{2})[/-][01]?\\d[/-][0-3]?\\d)/);
+ return m?arabicDigits(m[0].replace(/-/g,"/")):"";
+}
+async function parsePlanPdf(ev){
+ const file=ev.target.files?.[0];if(!file)return;
+ parseStatus.innerHTML="<p>جارٍ تحليل صفحات الملف وترتيب أعمدة الجدول العربي...</p>";
+ importActions.hidden=true;importPreview.innerHTML="";
+ try{
+  const pdfjs=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
+  const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
+  const pageLines=[];
+  for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+   const page=await pdf.getPage(pageNo),content=await page.getTextContent(),groups=[];
+   for(const item of content.items.filter(x=>String(x.str||"").trim())){
+    const y=Number(item.transform?.[5]||0);let group=groups.find(g=>Math.abs(g.y-y)<3);
+    if(!group){group={y,items:[]};groups.push(group)}
+    group.items.push(item);
+   }
+   groups.sort((a,b)=>b.y-a.y);
+   for(const group of groups){
+    const ordered=group.items.sort((a,b)=>(Number(b.transform?.[4]||0)-Number(a.transform?.[4]||0)));
+    let line="";
+    for(let i=0;i<ordered.length;i++){
+     const item=ordered[i],part=cleanPdfText(item.str);if(!part)continue;
+     if(line){
+      const previous=ordered[i-1],prevX=Number(previous?.transform?.[4]||0),prevWidth=Number(previous?.width||0),x=Number(item.transform?.[4]||0);
+      const gap=prevX-(x+Number(item.width||0));
+      line+=(gap>18?"  ":" ");
+     }
+     line+=part;
+    }
+    line=cleanPdfText(line);
+    if(line)pageLines.push(line);
+   }
+  }
+  parsedPrograms=parsePdfRows(pageLines);
+  const withDates=parsedPrograms.filter(x=>x.week_start_date||x.week_end_date).length;
+  parseStatus.innerHTML='<p class="success">تمت قراءة '+pdf.numPages+' صفحة. عُثر على '+parsedPrograms.length+' برنامجًا، وتم تحديد تاريخي بداية ونهاية الأسبوع في '+withDates+' برنامجًا. راجع الحقول قبل الاعتماد.</p>';
+  renderImportPreview();
+ }catch(e){console.error("PDF import failed",e);parseStatus.innerHTML='<p class="error">تعذر تحليل الملف: '+escHtml(e?.message||String(e))+'</p>'}
+}
+function parsePdfRows(source){
+ const lines=Array.isArray(source)?source.map(cleanPdfText).filter(Boolean):String(source||"").split(/\\n+/).map(cleanPdfText).filter(Boolean);
+ const weekPattern="الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر|الثالث عشر|الرابع عشر|الخامس عشر|السادس عشر|السابع عشر|الثامن عشر";
+ let timing="غير محدد",weekStart="",weekEnd="",out=[],detectedOrder=0;
+ const isNoise=line=>/^(?:رقم|م|الرقم|اسم البرنامج|البرنامج|المنفذ|اسم المنفذ|موعد التنفيذ|التوقيت|الصفحة|وزارة التعليم|المملكة العربية السعودية|ثانوية المعرفة الأهلية)$/i.test(line)||/^(?:الخطة التشغيلية|برامج الخطة|جدول البرامج)/.test(line);
  for(let i=0;i<lines.length;i++){
-   const line=lines[i].replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"");
-   const wm=line.match(/الأسبوع\s+(الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر|الثالث عشر|الرابع عشر|الخامس عشر|السادس عشر|السابع عشر|الثامن عشر)/);
-   if(wm){timing=`الأسبوع ${wm[1]}`;continue}
-   if(/البرامج المستمرة/.test(line)){timing="البرامج المستمرة";continue}
-   if(/ما قبل الدراسة/.test(line)){timing="ما قبل الدراسة";continue}
-   if(/حسب الموعد|حطة الموعد/.test(line)){timing="حسب الموعد";continue}
-   // يلتقط رقم البرنامج سواء جاء في بداية السطر أو نهايته، كما في استخراج PDF النصي.
-   const numMatch=line.match(/(?:^|\s)([0-9٠-٩]{1,3})\s*$/);
-   if(!numMatch)continue;
-   const rawNum=Number(numMatch[1].replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)));
-   if(rawNum<1||rawNum>100)continue;
-   const num=++detectedOrder;
-   let body=line.slice(0,numMatch.index).trim();
-   // بعض ملفات PDF تضع الرقم أول السطر.
-   if(!body){continue}
-   let owner="", name=body;
-   const parts=body.split(/\s{2,}/).map(x=>x.trim()).filter(Boolean);
-   if(parts.length>=2){owner=parts[0];name=parts.slice(1).join(" ");}
-   // إذا كان السطر يحتوي على اسم التوقيت ضمنيًا، احذفه من اسم البرنامج.
-   name=name.replace(/الأسبوع\s+(الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر|الثالث عشر|الرابع عشر|الخامس عشر|السادس عشر|السابع عشر|الثامن عشر)/g,"").trim();
-   out.push({name:name||body,week:timing,week_label:timing,owner,status:"لم ينفذ",progress:0,source_number:num});
+  let line=cleanPdfText(lines[i]);if(!line||isNoise(line))continue;
+  const range=extractWeekDates(line);
+  if(range){weekStart=range.start;weekEnd=range.end}
+  const wm=line.match(new RegExp("الأسبوع\\s+("+weekPattern+")"));
+  if(wm){timing="الأسبوع "+wm[1];if(range)continue}
+  if(/البرامج المستمرة/.test(line)){timing="البرامج المستمرة";if(range)continue}
+  if(/ما قبل الدراسة|قبل بدء الدراسة/.test(line)){timing="ما قبل الدراسة";if(range)continue}
+  if(/حسب الموعد|برامج المواعيد/.test(line)){timing="حسب الموعد";if(range)continue}
+  if(/^(?:من|إلى|الى|بداية الأسبوع|نهاية الأسبوع)/.test(line)&&pdfDateOnly(line)){
+   const dates=(normalizePdfDigits(line).match(/(?:[0-3]?\\d[/-][01]?\\d[/-](?:14\\d{2}|20\\d{2})|(?:14\\d{2}|20\\d{2})[/-][01]?\\d[/-][0-3]?\\d)/g)||[]);
+   if(dates.length>=2){weekStart=arabicDigits(dates[0].replace(/-/g,"/"));weekEnd=arabicDigits(dates[1].replace(/-/g,"/"))}
+   else if(/نهاية/.test(line))weekEnd=pdfDateOnly(line);else weekStart=pdfDateOnly(line);
+   continue;
+  }
+  const normalized=normalizePdfDigits(line);
+  let numberMatch=normalized.match(/^\\s*([0-9]{1,3})\\s+/);
+  let numberAtStart=!!numberMatch;
+  if(!numberMatch)numberMatch=normalized.match(/(?:^|\\s)([0-9]{1,3})\\s*$/);
+  if(!numberMatch)continue;
+  const sourceNumber=Number(numberMatch[1]);if(sourceNumber<1||sourceNumber>200)continue;
+  detectedOrder++;
+  let body=numberAtStart?normalized.slice(numberMatch[0].length):normalized.slice(0,numberMatch.index).trim();
+  body=cleanPdfText(body);
+  if(!body||/^(?:رقم|م)$/.test(body))continue;
+  let owner="",name="",rowTiming=timing,rowStart=weekStart,rowEnd=weekEnd;
+  const labeledOwner=body.match(/(?:اسم\\s*)?(?:المنفذ|المسؤول)\\s*[:：-]\\s*(.+?)(?=\\s{2,}|موعد|التوقيت|$)/);
+  if(labeledOwner){owner=cleanPdfText(labeledOwner[1]);body=body.replace(labeledOwner[0]," ").trim()}
+  const rowRange=extractWeekDates(body);if(rowRange){rowStart=rowRange.start;rowEnd=rowRange.end;body=body.replace(/(?:من\\s*)?[^ ]+\\s*(?:إلى|الى|حتى|[-–—])\\s*[^ ]+/," ").trim()}
+  const explicitTiming=body.match(/(?:الأسبوع\\s+(?:"+weekPattern+"))|البرامج المستمرة|ما قبل الدراسة|حسب الموعد/);
+  if(explicitTiming){rowTiming=explicitTiming[0];body=body.replace(explicitTiming[0]," ").trim()}
+  const parts=body.split(/\\s{2,}/).map(cleanPdfText).filter(Boolean);
+  if(!owner&&parts.length>=2){
+   if(numberAtStart){name=parts[0];owner=parts[1];if(parts[2]&&!rowTiming.includes("الأسبوع"))rowTiming=parts[2]}
+   else{owner=parts[0];name=parts.slice(1).join(" ")}
+  }else{
+   name=body.replace(/(?:موعد التنفيذ|التوقيت|اسم البرنامج|اسم المنفذ)/g," ").trim();
+   if(!owner){
+    const ownerMatch=name.match(/(?:المنفذ|تنفيذ)\\s*[:：-]\\s*(.+)$/);
+    if(ownerMatch){owner=cleanPdfText(ownerMatch[1]);name=name.slice(0,ownerMatch.index).trim()}
+   }
+  }
+  name=cleanPdfText(name||body);
+  if(!name||name.length<2||/^(?:البرنامج|اسم البرنامج|المنفذ|رقم)$/.test(name))continue;
+  const schedule={1:"الأسبوع الأول",2:"الأسبوع الأول",3:"الأسبوع الثاني",4:"الأسبوع الثاني",5:"الأسبوع الثالث",6:"الأسبوع الثالث",7:"الأسبوع الرابع",8:"الأسبوع الرابع",9:"الأسبوع الخامس",10:"الأسبوع الخامس",11:"الأسبوع الخامس",12:"الأسبوع السادس",13:"الأسبوع السادس",14:"الأسبوع السابع",15:"الأسبوع السابع",16:"الأسبوع الثامن",17:"الأسبوع الثامن",18:"الأسبوع التاسع",19:"الأسبوع التاسع",20:"الأسبوع العاشر",21:"الأسبوع الحادي عشر",22:"الأسبوع الثاني عشر",23:"الأسبوع الثاني عشر",24:"الأسبوع الثالث عشر",25:"الأسبوع الرابع عشر",26:"الأسبوع الرابع عشر",27:"الأسبوع الخامس عشر",28:"الأسبوع السادس عشر"};
+  if(rowTiming==="غير محدد"&&schedule[sourceNumber])rowTiming=schedule[sourceNumber];
+  if(rowTiming==="غير محدد"&&sourceNumber>=29&&sourceNumber<=48)rowTiming="البرامج المستمرة";
+  if(rowTiming==="غير محدد"&&sourceNumber>=49&&sourceNumber<=50)rowTiming="ما قبل الدراسة";
+  if(rowTiming==="غير محدد"&&sourceNumber>=51&&sourceNumber<=56)rowTiming="حسب الموعد";
+  out.push({name,week:rowTiming,week_label:rowTiming,owner,status:"لم ينفذ",progress:0,source_number:sourceNumber,week_start_date:rowStart,week_end_date:rowEnd});
  }
- // ضمان توقيت مطابق تمامًا لصفوف الخطة عند غياب نص التوقيت في بعض عمليات استخراج PDF.
- const schedule={
-   1:"الأسبوع الأول",2:"الأسبوع الأول",3:"الأسبوع الثاني",4:"الأسبوع الثاني",5:"الأسبوع الثالث",6:"الأسبوع الثالث",7:"الأسبوع الرابع",8:"الأسبوع الرابع",9:"الأسبوع الخامس",10:"الأسبوع الخامس",11:"الأسبوع الخامس",12:"الأسبوع السادس",13:"الأسبوع السادس",14:"الأسبوع السابع",15:"الأسبوع السابع",16:"الأسبوع الثامن",17:"الأسبوع الثامن",18:"الأسبوع التاسع",19:"الأسبوع التاسع",20:"الأسبوع العاشر",21:"الأسبوع الحادي عشر",22:"الأسبوع الثاني عشر",23:"الأسبوع الثاني عشر",24:"الأسبوع الثالث عشر",25:"الأسبوع الرابع عشر",26:"الأسبوع الرابع عشر",27:"الأسبوع الخامس عشر",28:"الأسبوع السادس عشر"
- };
- return out.map(x=>{if(schedule[x.source_number])x.week=x.week_label=schedule[x.source_number]; else if(x.source_number>=29&&x.source_number<=48)x.week=x.week_label="البرامج المستمرة"; else if(x.source_number>=49&&x.source_number<=50)x.week=x.week_label="ما قبل الدراسة"; else if(x.source_number>=51&&x.source_number<=56)x.week=x.week_label="حسب الموعد"; return x;});
+ return out;
 }
 function renderImportPreview(){
- if(!parsedPrograms.length){importPreview.innerHTML="<p>لم يتم التعرف على برامج تلقائيًا. يمكنك استخدام ملف PDF نصي واضح، أو إضافة البرامج يدويًا.</p>";return}
- importPreview.innerHTML=`<div class="import-head"><b>البرامج المستخرجة</b><span>${parsedPrograms.length} برنامج</span></div><div class="import-table"><table><thead><tr><th>رقم</th><th>البرنامج</th><th>موعد التنفيذ</th><th>المنفذ</th></tr></thead><tbody>${parsedPrograms.map((x,i)=>`<tr><td>${x.source_number}</td><td><input data-i="${i}" data-k="name" value="${esc(x.name)}"></td><td><input data-i="${i}" data-k="week_label" value="${esc(x.week_label||x.week)}"></td><td><input data-i="${i}" data-k="owner" value="${esc(x.owner)}"></td></tr>`).join("")}</tbody></table></div>`;
- document.querySelectorAll("#importPreview input").forEach(el=>el.oninput=()=>parsedPrograms[+el.dataset.i][el.dataset.k]=el.value);
+ if(!parsedPrograms.length){importPreview.innerHTML="<p>لم يتم التعرف على صفوف برامج. تأكد من أن ملف PDF يحتوي على نص قابل للتحديد وليس صورًا ممسوحة ضوئيًا فقط.</p>";return}
+ importPreview.innerHTML='<div class="import-head import-toolbar"><b>مراجعة البرامج المستخرجة</b><span class="import-count">'+parsedPrograms.length+' برنامج</span></div><p class="import-date-note">يمكنك تعديل أي قيمة مباشرة. تُحفظ تواريخ الأسبوع كما ظهرت في ملف PDF دون تحويل تقويمها أو تغييرها.</p><div class="import-table"><table dir="rtl"><thead><tr><th>رقم</th><th>اسم البرنامج</th><th>موعد التنفيذ</th><th>اسم المنفذ</th><th>بداية الأسبوع</th><th>نهاية الأسبوع</th></tr></thead><tbody>'+parsedPrograms.map((x,i)=>'<tr><td>'+arabicDigits(x.source_number)+'</td><td><input dir="rtl" data-i="'+i+'" data-k="name" value="'+esc(x.name)+'" aria-label="اسم البرنامج"></td><td><input dir="rtl" data-i="'+i+'" data-k="week_label" value="'+esc(x.week_label||x.week)+'" aria-label="موعد التنفيذ"></td><td><input dir="rtl" data-i="'+i+'" data-k="owner" value="'+esc(x.owner)+'" aria-label="اسم المنفذ"></td><td><input dir="rtl" data-i="'+i+'" data-k="week_start_date" value="'+esc(x.week_start_date)+'" placeholder="غير محدد" aria-label="بداية الأسبوع"></td><td><input dir="rtl" data-i="'+i+'" data-k="week_end_date" value="'+esc(x.week_end_date)+'" placeholder="غير محدد" aria-label="نهاية الأسبوع"></td></tr>').join("")+'</tbody></table></div>';
+ document.querySelectorAll("#importPreview input").forEach(el=>el.oninput=()=>parsedPrograms[Number(el.dataset.i)][el.dataset.k]=el.value);
  importActions.hidden=false;
 }
 function esc(v){return String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll('"',"&quot;")}
@@ -1020,7 +1073,7 @@ function escHtml(v){return String(v??"").replaceAll("&","&amp;").replaceAll("<",
 async function approveImport(){
  const sid=+semesterSelect.value;if(!sid||!parsedPrograms.length)return;
  if(!confirm(`سيتم إضافة ${parsedPrograms.length} برنامجًا إلى الفصل المحدد. هل تريد المتابعة؟`))return;
- const rows=parsedPrograms.map((x,i)=>({semester_id:sid,name:x.name.trim(),week_no:weekNumber(x.week_label||x.week),execution_timing:x.week_label||x.week||"غير محدد",plan_order:+x.source_number||i+1,owner:x.owner.trim(),status:"لم ينفذ",progress:0}));
+ const rows=parsedPrograms.map((x,i)=>({semester_id:sid,name:x.name.trim(),week_no:weekNumber(x.week_label||x.week),execution_timing:x.week_label||x.week||"غير محدد",week_start_date:x.week_start_date?.trim()||null,week_end_date:x.week_end_date?.trim()||null,plan_order:+x.source_number||i+1,owner:x.owner.trim(),status:"لم ينفذ",progress:0}));
  const r=await sb.from("programs").insert(rows);if(r.error)return alert(r.error.message);
  alert("تم اعتماد البرامج الجديدة. يمكنك تعديل أي برنامج من قسم البرامج.");
  parsedPrograms=[];pdfInput.value="";importPreview.innerHTML="";importActions.hidden=true;parseStatus.innerHTML="<p class='success'>تم الاستيراد بنجاح.</p>";refresh();
