@@ -1082,7 +1082,7 @@ async function parsePlanPdf(ev){
   worker=await Tesseract.createWorker("ara",1,{logger:m=>{
    if(m.status==="recognizing text"&&m.progress)parseStatus.innerHTML="<p>جارٍ التعرف الضوئي على النص العربي... "+Math.round(m.progress*100)+"٪</p>";
   }});
-  let dateWorker=null;\n  dateWorker=await Tesseract.createWorker("eng",1);\n  await dateWorker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:"0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹/.-–—",preserve_interword_spaces:"1"});\n  const allRows=[];let activeTiming="غير محدد",activeStart="",activeEnd="";
+  dateWorker=await Tesseract.createWorker("eng",1);\n  await dateWorker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:"0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹/.-–—",preserve_interword_spaces:"1"});\n  const allRows=[];let activeTiming="غير محدد",activeStart="",activeEnd="";
   for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
    parseStatus.innerHTML="<p>جارٍ تحليل الصفحة "+arabicDigits(pageNo)+" من "+arabicDigits(pdf.numPages)+" وقراءة خلايا الجدول...</p>";
    const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:2.5});
