@@ -371,6 +371,16 @@ body{padding-bottom:env(safe-area-inset-bottom)}@media(max-width:700px){aside{pa
  <div class="card">
    <label class="drop"><input id="pdfInput" type="file" accept="application/pdf" onchange="parsePlanPdf(event)"><b>اختر ملف PDF</b><small>يدعم الجداول العربية المصورة والنصية، ويقرأ الصفوف والخلايا المدمجة والمنفذين المتعددين. تظهر النتائج للمراجعة والتعديل من اليمين إلى اليسار قبل الحفظ.</small></label>
    <div id="parseStatus"></div>
+   <div class="card" style="margin-top:16px;border:2px solid #bfd2ec">
+    <h3 style="margin-top:0">إدخال البرامج يدويًا باللصق</h3>
+    <p>انسخ صفوف البرامج من Excel أو Word والصقها هنا. رتّب الأعمدة بهذا التسلسل: <b>رقم البرنامج، اسم البرنامج، موعد التنفيذ، اسم المنفذ، بداية الأسبوع، نهاية الأسبوع</b>. يمكن ترك الرقم والتواريخ فارغة.</p>
+    <textarea id="manualProgramsPaste" dir="rtl" rows="9" placeholder="1&#9;اسم البرنامج الأول&#9;الأسبوع الأول&#9;اسم المنفذ&#9;1448/01/08&#9;1448/01/12&#10;2&#9;اسم البرنامج الثاني&#9;الأسبوع الثاني&#9;اسم المنفذ&#9;1448/01/15&#9;1448/01/19" style="width:100%;box-sizing:border-box;min-height:180px;font-family:inherit;line-height:1.9;white-space:pre;overflow:auto"></textarea>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+     <button type="button" onclick="importPastedPrograms()">تحويل النص الملصق إلى جدول مراجعة</button>
+     <button type="button" class="outline" onclick="document.getElementById('manualProgramsPaste').value=''">مسح النص</button>
+    </div>
+    <small style="display:block;margin-top:8px;color:#64748b">بعد التحويل ستظهر البيانات في جدول قابل للتعديل، ثم اضغط «اعتماد البرامج في الفصل المحدد» للحفظ.</small>
+   </div>
    <div id="importPreview"></div>
    <div id="importActions" hidden><button onclick="approveImport()">اعتماد البرامج في الفصل المحدد</button></div>
  </div>
@@ -1229,6 +1239,35 @@ function parsePdfRows(source){
   out.push({name,week:rowTiming,week_label:rowTiming,owner,status:"لم ينفذ",progress:0,source_number:sourceNumber,week_start_date:rowStart,week_end_date:rowEnd});
  }
  return out;
+}
+function importPastedPrograms(){
+ const box=document.getElementById("manualProgramsPaste");
+ const raw=String(box?.value||"").replace(/\\r/g,"").trim();
+ if(!raw){alert("الصق صفوف البرامج أولًا.");return}
+ const lines=raw.split(/\\n+/).map(line=>line.trim()).filter(Boolean);
+ const rows=[];
+ for(let i=0;i<lines.length;i++){
+  const cells=lines[i].split("\\t").map(v=>String(v||"").trim());
+  if(i===0&&/اسم البرنامج|موعد التنفيذ|اسم المنفذ|بداية الأسبوع|نهاية الأسبوع/.test(cells.join(" ")))continue;
+  if(cells.length===1){
+   const split=cells[0].split(/\\s{2,}/).map(v=>v.trim()).filter(Boolean);
+   if(split.length>1)cells.splice(0,cells.length,...split);
+  }
+  let number="",name="",timing="غير محدد",owner="",start="",end="";
+  if(cells.length>=6){[number,name,timing,owner,start,end]=cells}
+  else if(cells.length===5){[number,name,timing,owner,start]=cells}
+  else if(cells.length===4){[number,name,timing,owner]=cells}
+  else if(cells.length===3){[name,timing,owner]=cells}
+  else if(cells.length===2){[name,owner]=cells}
+  else {name=cells[0]||""}
+  if(!name&&number&&/^\\d+$/.test(number))continue;
+  if(!name)continue;
+  rows.push({source_number:Number(String(number).replace(/[^0-9٠-٩۰-۹]/g,""))||rows.length+1,name,week_label:timing||"غير محدد",week:timing||"غير محدد",owner:owner||"",week_start_date:start||"",week_end_date:end||"",status:"لم ينفذ",progress:0});
+ }
+ if(!rows.length){alert("لم أتمكن من قراءة صفوف. تأكد أن الأعمدة مفصولة بعلامات تبويب عند النسخ من Excel.");return}
+ parsedPrograms=rows;
+ parseStatus.innerHTML='<p class="success">تم تجهيز '+arabicDigits(rows.length)+' برنامجًا من النص الملصق. راجع الجدول قبل الاعتماد.</p>';
+ renderImportPreview();
 }
 function renderImportPreview(){
  if(!parsedPrograms.length){importPreview.innerHTML="<p>لم يتم التعرف على صفوف برامج. تأكد من أن ملف PDF يحتوي على نص قابل للتحديد وليس صورًا ممسوحة ضوئيًا فقط.</p>";return}
