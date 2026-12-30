@@ -1082,7 +1082,7 @@ async function parsePlanPdf(ev){
   worker=await Tesseract.createWorker("ara",1,{logger:m=>{
    if(m.status==="recognizing text"&&m.progress)parseStatus.innerHTML="<p>جارٍ التعرف الضوئي على النص العربي... "+Math.round(m.progress*100)+"٪</p>";
   }});
-  const allRows=[];let activeTiming="غير محدد",activeStart="",activeEnd="";
+  let dateWorker=null;\n  dateWorker=await Tesseract.createWorker("eng",1);\n  await dateWorker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:"0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹/.-–—",preserve_interword_spaces:"1"});\n  const allRows=[];let activeTiming="غير محدد",activeStart="",activeEnd="";
   for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
    parseStatus.innerHTML="<p>جارٍ تحليل الصفحة "+arabicDigits(pageNo)+" من "+arabicDigits(pdf.numPages)+" وقراءة خلايا الجدول...</p>";
    const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:2.5});
@@ -1121,40 +1121,43 @@ async function parsePlanPdf(ev){
     pageRows.push({name,owner,source_number:uniqueMarks[ri].number,pageNo,rowTop:top,rowBottom:bottom,week_label:activeTiming,week_start_date:activeStart,week_end_date:activeEnd});
     if((ri+1)%5===0)parseStatus.innerHTML="<p>الصفحة "+arabicDigits(pageNo)+": تمت قراءة "+arabicDigits(ri+1)+" صفوف من أصل "+arabicDigits(rowBounds.length-1)+"...</p>";
    }
-   // Timing cells are merged vertically. OCR the whole timing column, then
-   // assign its recognized week/date blocks by their vertical positions.
-   const timingCanvas=cropPdfCell(canvas,canvas.width*.823,Math.max(0,canvas.height*yTop),canvas.width*.943,canvas.height*.985,2.5);
-   const timingOcr=await worker.recognize(timingCanvas);
-   const timingWords=(timingOcr?.data?.words||[]).filter(w=>cleanOcrValue(w.text)&&Number(w.confidence||0)>=20);
-   const timingLines=[];
-   for(const word of timingWords){
-    const cy=(word.bbox.y0+word.bbox.y1)/2;
-    let line=timingLines.find(v=>Math.abs(v.y-cy)<Math.max(10,(word.bbox.y1-word.bbox.y0)*.5));
-    if(!line){line={y:cy,words:[]};timingLines.push(line)}
-    line.words.push(word);
-   }
-   const blocks=[];
-   for(const line of timingLines.sort((a,b)=>a.y-b.y)){
-    const txt=line.words.sort((a,b)=>a.bbox.x0-b.bbox.x0).map(w=>cleanOcrValue(w.text)).join(" ");
-    const label=parseOcrWeekLabel(txt),range=parseOcrDateRange(txt);
-    if(label||range)blocks.push({y:line.y/(2.5),label,range,text:txt});
-   }
-   let blockState={label:activeTiming,start:activeStart,end:activeEnd};
-   for(let ri=0;ri<pageRows.length;ri++){
-    const center=(pageRows[ri].rowTop+pageRows[ri].rowBottom)/2-(canvas.height*yTop);
-    const candidates=blocks.filter(b=>b.y<=center+12);
-    if(candidates.length){
-     for(const b of candidates){
-      if(b.label&&b.label!==blockState.label){blockState={label:b.label,start:"",end:""}}
-      if(b.range){blockState.start=b.range.start;blockState.end=b.range.end}
-     }
+   // Separate numeric OCR from Arabic week-label OCR for reliable date recognition.
+   const timingCanvas=cropPdfCell(canvas,canvas.width*.823,Math.max(0,canvas.height*yTop),canvas.width*.943,canvas.height*.985,3.5);
+   const arabicTiming=await worker.recognize(timingCanvas);
+   const numericTiming=await dateWorker.recognize(timingCanvas);
+   const groupWords=(words,rtl=false)=>{
+    const lines=[];
+    for(const word of (words||[]).filter(w=>cleanOcrValue(w.text)&&Number(w.confidence||0)>=12)){
+     const cy=(word.bbox.y0+word.bbox.y1)/2;
+     let line=lines.find(v=>Math.abs(v.y-cy)<Math.max(14,(word.bbox.y1-word.bbox.y0)*.55));
+     if(!line){line={y:cy,words:[]};lines.push(line)}
+     line.words.push(word);
     }
-    pageRows[ri].week_label=blockState.label||"غير محدد";
-    pageRows[ri].week=pageRows[ri].week_label;
-    pageRows[ri].week_start_date=blockState.start||"";
-    pageRows[ri].week_end_date=blockState.end||"";
+    return lines.sort((a,b)=>a.y-b.y).map(line=>({y:line.y/3.5,text:line.words.sort((a,b)=>rtl?b.bbox.x0-a.bbox.x0:a.bbox.x0-b.bbox.x0).map(w=>cleanOcrValue(w.text)).join(" ")}));
+   };
+   const labelLines=groupWords(arabicTiming?.data?.words,true).map(x=>({...x,label:parseOcrWeekLabel(x.text)})).filter(x=>x.label);
+   const dateLines=groupWords(numericTiming?.data?.words,true).map(x=>({...x,range:parseOcrDateRange(x.text)})).filter(x=>x.range);
+   const labelGroups=labelLines.map(x=>({y:x.y,label:x.label,range:null})).sort((a,b)=>a.y-b.y);
+   for(const d of dateLines){
+    let best=null,dist=Infinity;
+    for(const g of labelGroups){const delta=Math.abs(g.y-d.y);if(delta<dist){dist=delta;best=g}}
+    if(best&&dist<canvas.height*.12)best.range=d.range;
    }
-   activeTiming=blockState.label;activeStart=blockState.start;activeEnd=blockState.end;
+   if(labelGroups.length){
+    for(let ri=0;ri<pageRows.length;ri++){
+     const center=(pageRows[ri].rowTop+pageRows[ri].rowBottom)/2-(canvas.height*yTop);
+     let nearest=labelGroups[0],distance=Math.abs(center-nearest.y);
+     for(const g of labelGroups){const d=Math.abs(center-g.y);if(d<distance){nearest=g;distance=d}}
+     pageRows[ri].week_label=nearest.label;pageRows[ri].week=nearest.label;
+     pageRows[ri].week_start_date=nearest.range?.start||"";
+     pageRows[ri].week_end_date=nearest.range?.end||"";
+    }
+    const last=labelGroups[labelGroups.length-1];activeTiming=last.label||activeTiming;
+    activeStart=last.range?.start||"";activeEnd=last.range?.end||"";
+   }else{
+    for(const row of pageRows){row.week_label=activeTiming;row.week=activeTiming;row.week_start_date="";row.week_end_date=""}
+    activeStart="";activeEnd="";
+   }
    allRows.push(...pageRows);
   }
   parsedPrograms=allRows.map((x,i)=>({...x,week:x.week_label||"غير محدد",status:"لم ينفذ",progress:0}));
@@ -1165,7 +1168,7 @@ async function parsePlanPdf(ev){
   console.error("Arabic PDF OCR import failed",e);
   parseStatus.innerHTML='<p class="error">تعذر تحليل الملف: '+escHtml(e?.message||String(e))+'</p>';
  }finally{
-  if(worker)try{await worker.terminate()}catch(_){}
+  if(worker)try{await worker.terminate()}catch(_){}\n  if(dateWorker)try{await dateWorker.terminate()}catch(_){}
  }
 }
 function parsePdfRows(source){
