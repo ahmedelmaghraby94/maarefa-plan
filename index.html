@@ -1091,11 +1091,11 @@ async function parsePlanPdf(ev){
    await page.render({canvasContext:ctx,viewport}).promise;
    const yTop=pageNo===1?.18:.01;
    const rowRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.943,.982,yTop,.985,.45);
-   const headerBottom=rowRules[1]||rowRules[0];
+   const headerBottom=rowRules[2]||rowRules[1]||rowRules[0];
    if(!headerBottom)throw new Error("تعذر تحديد حدود صفوف الجدول في الصفحة "+pageNo);
    const rowBounds=[headerBottom,...rowRules.filter(y=>y>headerBottom+3)];
    if(rowBounds.length<2)throw new Error("لم يتم العثور على صفوف برامج في الصفحة "+pageNo);
-   const timingRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.823,.943,yTop,.985,.27);
+   const timingRules=findPdfHorizontalRules(ctx,canvas.width,canvas.height,.823,.943,yTop,.985,.45);
    const groupBounds=[headerBottom,...timingRules.filter(y=>y>headerBottom+3)];
    const lastRowBottom=rowBounds[rowBounds.length-1];
    if(groupBounds[groupBounds.length-1]<lastRowBottom-3)groupBounds.push(lastRowBottom);
