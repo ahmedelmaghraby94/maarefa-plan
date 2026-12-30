@@ -373,7 +373,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}@media(max-width:700px){aside{pa
    <div id="parseStatus"></div>
    <div class="card" style="margin-top:16px;border:2px solid #bfd2ec">
     <h3 style="margin-top:0">جدول إدخال البرامج مباشرة</h3>
-    <p>الصق البيانات مباشرة داخل أول خلية في الجدول (أو أي خلية). عند النسخ من Excel ستتوزع الأعمدة والصفوف تلقائيًا. ترتيب الأعمدة: الرقم، اسم البرنامج، موعد التنفيذ، اسم المنفذ، بداية الأسبوع، نهاية الأسبوع.</p>
+    <p>يمكنك نسخ جدول البرامج من Word ولصقه مباشرة داخل أي خلية هنا، كما يمكنك اللصق من Excel. سيحافظ النظام على توزيع صفوف وأعمدة جدول Word قدر الإمكان. ترتيب الأعمدة: الرقم، اسم البرنامج، موعد التنفيذ، اسم المنفذ، بداية الأسبوع، نهاية الأسبوع. يُفضّل نسخ خلايا الجدول من Word ثم النقر على أول خلية ولصقها.</p>
     <div style="overflow:auto;max-width:100%">
      <table dir="rtl" id="manualProgramsGrid" style="width:100%;min-width:920px;border-collapse:collapse">
       <thead><tr><th>الرقم</th><th>اسم البرنامج</th><th>موعد التنفيذ</th><th>اسم المنفذ</th><th>بداية الأسبوع</th><th>نهاية الأسبوع</th></tr></thead>
@@ -1267,19 +1267,32 @@ function initManualProgramsGrid(){
  body.dataset.ready="1";addManualProgramRows(20);
  body.addEventListener("paste",e=>{
   const target=e.target.closest("input[data-row][data-col]");if(!target)return;
-  const raw=(e.clipboardData||window.clipboardData)?.getData("text");if(!raw)return;
-  if(!/[\\t\\n\\r]/.test(raw))return;
+  const clip=e.clipboardData||window.clipboardData;if(!clip)return;
+  let matrix=[];
+  const html=clip.getData("text/html");
+  if(html){
+   try{
+    const doc=new DOMParser().parseFromString(html,"text/html");
+    const table=doc.querySelector("table");
+    if(table)matrix=[...table.querySelectorAll("tr")].map(tr=>[...tr.querySelectorAll("th,td")].map(cell=>(cell.innerText||cell.textContent||"").replace(/\u00a0/g," ").replace(/[\t\r\n]+/g," ").trim()));
+   }catch(err){console.warn("تعذر قراءة جدول Word بصيغة HTML، ستتم تجربة النص العادي.",err)}
+  }
+  if(!matrix.length){
+   const raw=clip.getData("text/plain")||clip.getData("text");if(!raw)return;
+   matrix=raw.replace(/\r/g,"").replace(/\n+$/,"").split("\n").map(line=>line.split("\t").map(value=>value.trim()));
+  }
+  matrix=matrix.filter(row=>row.some(value=>value));
+  if(!matrix.length)return;
   e.preventDefault();
-  const matrix=raw.replace(/\\r/g,"").replace(/\\n+$/,"").split("\\n").map(line=>line.split("\\t"));
   const startRow=Number(target.dataset.row),startCol=Number(target.dataset.col);
   const needed=startRow+matrix.length-body.children.length;
   if(needed>0)addManualProgramRows(needed);
   matrix.forEach((cells,ri)=>cells.forEach((value,ci)=>{
    const col=startCol+ci;if(col>5)return;
    const input=body.querySelector('input[data-row="'+(startRow+ri)+'"][data-col="'+col+'"]');
-   if(input)input.value=value.trim();
+   if(input)input.value=value;
   }));
- });
+ });;
 }
 function clearManualProgramsGrid(){
  const body=document.getElementById("manualProgramsGridBody");if(!body)return;
