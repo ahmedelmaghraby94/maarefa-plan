@@ -1073,7 +1073,7 @@ async function parsePlanPdf(ev){
  const file=ev.target.files?.[0];if(!file)return;
  parseStatus.innerHTML="<p>جارٍ تجهيز قارئ الجداول العربية...</p>";
  importActions.hidden=true;importPreview.innerHTML="";parsedPrograms=[];
- let worker=null;
+ let worker=null,dateWorker=null;
  try{
   const pdfjs=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
@@ -1082,7 +1082,9 @@ async function parsePlanPdf(ev){
   worker=await Tesseract.createWorker("ara",1,{logger:m=>{
    if(m.status==="recognizing text"&&m.progress)parseStatus.innerHTML="<p>جارٍ التعرف الضوئي على النص العربي... "+Math.round(m.progress*100)+"٪</p>";
   }});
-  dateWorker=await Tesseract.createWorker("eng",1);\n  await dateWorker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:"0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹/.-–—",preserve_interword_spaces:"1"});\n  const allRows=[];let activeTiming="غير محدد",activeStart="",activeEnd="";
+  dateWorker=await Tesseract.createWorker("eng",1);
+  await dateWorker.setParameters({tessedit_pageseg_mode:"6",tessedit_char_whitelist:"0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹/.-–—",preserve_interword_spaces:"1"});
+  const allRows=[];let activeTiming="غير محدد",activeStart="",activeEnd="";
   for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
    parseStatus.innerHTML="<p>جارٍ تحليل الصفحة "+arabicDigits(pageNo)+" من "+arabicDigits(pdf.numPages)+" وقراءة خلايا الجدول...</p>";
    const page=await pdf.getPage(pageNo),viewport=page.getViewport({scale:2.5});
@@ -1168,7 +1170,8 @@ async function parsePlanPdf(ev){
   console.error("Arabic PDF OCR import failed",e);
   parseStatus.innerHTML='<p class="error">تعذر تحليل الملف: '+escHtml(e?.message||String(e))+'</p>';
  }finally{
-  if(worker)try{await worker.terminate()}catch(_){}\n  if(dateWorker)try{await dateWorker.terminate()}catch(_){}
+  if(worker)try{await worker.terminate()}catch(_){}
+  if(dateWorker)try{await dateWorker.terminate()}catch(_){}
  }
 }
 function parsePdfRows(source){
