@@ -372,14 +372,20 @@ body{padding-bottom:env(safe-area-inset-bottom)}@media(max-width:700px){aside{pa
    <label class="drop"><input id="pdfInput" type="file" accept="application/pdf" onchange="parsePlanPdf(event)"><b>اختر ملف PDF</b><small>يدعم الجداول العربية المصورة والنصية، ويقرأ الصفوف والخلايا المدمجة والمنفذين المتعددين. تظهر النتائج للمراجعة والتعديل من اليمين إلى اليسار قبل الحفظ.</small></label>
    <div id="parseStatus"></div>
    <div class="card" style="margin-top:16px;border:2px solid #bfd2ec">
-    <h3 style="margin-top:0">إدخال البرامج يدويًا باللصق</h3>
-    <p>انسخ صفوف البرامج من Excel أو Word والصقها هنا. رتّب الأعمدة بهذا التسلسل: <b>رقم البرنامج، اسم البرنامج، موعد التنفيذ، اسم المنفذ، بداية الأسبوع، نهاية الأسبوع</b>. يمكن ترك الرقم والتواريخ فارغة.</p>
-    <textarea id="manualProgramsPaste" dir="rtl" rows="9" placeholder="1&#9;اسم البرنامج الأول&#9;الأسبوع الأول&#9;اسم المنفذ&#9;1448/01/08&#9;1448/01/12&#10;2&#9;اسم البرنامج الثاني&#9;الأسبوع الثاني&#9;اسم المنفذ&#9;1448/01/15&#9;1448/01/19" style="width:100%;box-sizing:border-box;min-height:180px;font-family:inherit;line-height:1.9;white-space:pre;overflow:auto"></textarea>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
-     <button type="button" onclick="importPastedPrograms()">تحويل النص الملصق إلى جدول مراجعة</button>
-     <button type="button" class="outline" onclick="document.getElementById('manualProgramsPaste').value=''">مسح النص</button>
+    <h3 style="margin-top:0">جدول إدخال البرامج مباشرة</h3>
+    <p>الصق البيانات مباشرة داخل أول خلية في الجدول (أو أي خلية). عند النسخ من Excel ستتوزع الأعمدة والصفوف تلقائيًا. ترتيب الأعمدة: الرقم، اسم البرنامج، موعد التنفيذ، اسم المنفذ، بداية الأسبوع، نهاية الأسبوع.</p>
+    <div style="overflow:auto;max-width:100%">
+     <table dir="rtl" id="manualProgramsGrid" style="width:100%;min-width:920px;border-collapse:collapse">
+      <thead><tr><th>الرقم</th><th>اسم البرنامج</th><th>موعد التنفيذ</th><th>اسم المنفذ</th><th>بداية الأسبوع</th><th>نهاية الأسبوع</th></tr></thead>
+      <tbody id="manualProgramsGridBody"></tbody>
+     </table>
     </div>
-    <small style="display:block;margin-top:8px;color:#64748b">بعد التحويل ستظهر البيانات في جدول قابل للتعديل، ثم اضغط «اعتماد البرامج في الفصل المحدد» للحفظ.</small>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+     <button type="button" onclick="addManualProgramRows(10)">إضافة 10 صفوف</button>
+     <button type="button" onclick="prepareManualGridImport()">تحويل الجدول إلى معاينة الاعتماد</button>
+     <button type="button" class="outline" onclick="clearManualProgramsGrid()">مسح الجدول</button>
+    </div>
+    <small style="display:block;margin-top:8px;color:#64748b">يمكنك تعديل أي خلية قبل التحويل. بعد ظهور المعاينة اضغط «اعتماد البرامج في الفصل المحدد» للحفظ.</small>
    </div>
    <div id="importPreview"></div>
    <div id="importActions" hidden><button onclick="approveImport()">اعتماد البرامج في الفصل المحدد</button></div>
@@ -1240,33 +1246,58 @@ function parsePdfRows(source){
  }
  return out;
 }
-function importPastedPrograms(){
- const box=document.getElementById("manualProgramsPaste");
- const raw=String(box?.value||"").replace(/\\r/g,"").trim();
- if(!raw){alert("الصق صفوف البرامج أولًا.");return}
- const lines=raw.split(/\\n+/).map(line=>line.trim()).filter(Boolean);
- const rows=[];
- for(let i=0;i<lines.length;i++){
-  const cells=lines[i].split("\\t").map(v=>String(v||"").trim());
-  if(i===0&&/اسم البرنامج|موعد التنفيذ|اسم المنفذ|بداية الأسبوع|نهاية الأسبوع/.test(cells.join(" ")))continue;
-  if(cells.length===1){
-   const split=cells[0].split(/\\s{2,}/).map(v=>v.trim()).filter(Boolean);
-   if(split.length>1)cells.splice(0,cells.length,...split);
+function addManualProgramRows(count=10){
+ const body=document.getElementById("manualProgramsGridBody");if(!body)return;
+ const first=body.children.length;
+ for(let r=first;r<first+count;r++){
+  const tr=document.createElement("tr");
+  for(let col=0;col<6;col++){
+   const td=document.createElement("td");td.style.border="1px solid #d7e0ec";td.style.padding="4px";
+   const input=document.createElement("input");input.type="text";input.dir="rtl";input.dataset.row=String(r);input.dataset.col=String(col);
+   input.setAttribute("aria-label","صف "+(r+1)+" عمود "+(col+1));
+   input.style.cssText="width:100%;min-width:100px;box-sizing:border-box;padding:8px;border:1px solid #cbd5e1;border-radius:5px;font:inherit";
+   if(col===0)input.placeholder=String(r+1);
+   td.appendChild(input);tr.appendChild(td);
   }
-  let number="",name="",timing="غير محدد",owner="",start="",end="";
-  if(cells.length>=6){[number,name,timing,owner,start,end]=cells}
-  else if(cells.length===5){[number,name,timing,owner,start]=cells}
-  else if(cells.length===4){[number,name,timing,owner]=cells}
-  else if(cells.length===3){[name,timing,owner]=cells}
-  else if(cells.length===2){[name,owner]=cells}
-  else {name=cells[0]||""}
-  if(!name&&number&&/^\\d+$/.test(number))continue;
-  if(!name)continue;
-  rows.push({source_number:Number(String(number).replace(/[^0-9٠-٩۰-۹]/g,""))||rows.length+1,name,week_label:timing||"غير محدد",week:timing||"غير محدد",owner:owner||"",week_start_date:start||"",week_end_date:end||"",status:"لم ينفذ",progress:0});
+  body.appendChild(tr);
  }
- if(!rows.length){alert("لم أتمكن من قراءة صفوف. تأكد أن الأعمدة مفصولة بعلامات تبويب عند النسخ من Excel.");return}
+}
+function initManualProgramsGrid(){
+ const body=document.getElementById("manualProgramsGridBody");if(!body||body.dataset.ready)return;
+ body.dataset.ready="1";addManualProgramRows(20);
+ body.addEventListener("paste",e=>{
+  const target=e.target.closest("input[data-row][data-col]");if(!target)return;
+  const raw=(e.clipboardData||window.clipboardData)?.getData("text");if(!raw)return;
+  if(!/[\\t\\n\\r]/.test(raw))return;
+  e.preventDefault();
+  const matrix=raw.replace(/\\r/g,"").replace(/\\n+$/,"").split("\\n").map(line=>line.split("\\t"));
+  const startRow=Number(target.dataset.row),startCol=Number(target.dataset.col);
+  const needed=startRow+matrix.length-body.children.length;
+  if(needed>0)addManualProgramRows(needed);
+  matrix.forEach((cells,ri)=>cells.forEach((value,ci)=>{
+   const col=startCol+ci;if(col>5)return;
+   const input=body.querySelector('input[data-row="'+(startRow+ri)+'"][data-col="'+col+'"]');
+   if(input)input.value=value.trim();
+  }));
+ });
+}
+function clearManualProgramsGrid(){
+ const body=document.getElementById("manualProgramsGridBody");if(!body)return;
+ body.querySelectorAll("input").forEach(input=>input.value="");
+}
+function prepareManualGridImport(){
+ const body=document.getElementById("manualProgramsGridBody");if(!body)return;
+ const rows=[];
+ [...body.querySelectorAll("tr")].forEach((tr,i)=>{
+  const v=[...tr.querySelectorAll("input")].map(x=>x.value.trim());
+  if(!v.some(Boolean))return;
+  const [number,name,timing,owner,start,end]=v;
+  if(!name)return;
+  rows.push({source_number:Number(number.replace(/[^0-9٠-٩۰-۹]/g,""))||i+1,name,week_label:timing||"غير محدد",week:timing||"غير محدد",owner:owner||"",week_start_date:start||"",week_end_date:end||"",status:"لم ينفذ",progress:0});
+ });
+ if(!rows.length){alert("أدخل أو الصق صفًا واحدًا على الأقل، مع كتابة اسم البرنامج.");return}
  parsedPrograms=rows;
- parseStatus.innerHTML='<p class="success">تم تجهيز '+arabicDigits(rows.length)+' برنامجًا من النص الملصق. راجع الجدول قبل الاعتماد.</p>';
+ parseStatus.innerHTML='<p class="success">تم تجهيز '+arabicDigits(rows.length)+' برنامجًا من الجدول المباشر. راجع المعاينة قبل الاعتماد.</p>';
  renderImportPreview();
 }
 function renderImportPreview(){
@@ -2571,6 +2602,7 @@ async function addPlanIntroSection(){
  if(error){alert("تعذرت إضافة القسم: "+error.message);return}
  await loadPlanIntroSections();
 }
+initManualProgramsGrid();
 document.querySelectorAll(".nav").forEach(b=>b.onclick=async()=>{
  const activePage=document.querySelector(".nav.active")?.dataset.page;
  if(activePage==="planIntro"){
